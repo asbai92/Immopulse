@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import pandas as pd
 
-from app.connectors import normalize_lovac, fetch_terralyse
+from app.connectors import normalize_lovac, fetch_terralyse, normalize_insee_population
 
 
 class LovacConnectorTests(unittest.TestCase):
@@ -44,6 +44,25 @@ class TerralyseConnectorTests(unittest.TestCase):
         self.assertAlmostEqual(rows["59000"]["price_vs_department"], 33.333333, places=4)
         self.assertAlmostEqual(rows["59100"]["price_vs_department"], -33.333333, places=4)
 
+
+
+class InseePopulationConnectorTests(unittest.TestCase):
+    def test_population_and_growth_by_commune_without_double_counting(self):
+        def obs(code,year,value,age="_T",sex="_T",measure="POP"):
+            return {"dimensions":{"GEO":{"id":"COM-"+code},"TIME_PERIOD":{"id":year},
+                    "RP_MEASURE":{"id":measure},"SEX":{"id":sex},"AGE":{"id":age}},
+                    "measures":{"OBS_VALUE_NIVEAU":{"value":value}}}
+        payload={"observations":[
+            obs("59000","2012",1000),obs("59000","2017",1100),obs("59000","2023",1200),
+            obs("59000","2023",600,age="Y0T19"),
+            obs("59001","2023",None)
+        ]}
+        rows=normalize_insee_population(payload)
+        self.assertEqual(rows["59000"]["population"],1200)
+        self.assertEqual(rows["59000"]["population_year"],"2023")
+        self.assertAlmostEqual(rows["59000"]["population_growth_5y"],(1200/1100-1)*100)
+        self.assertAlmostEqual(rows["59000"]["population_growth_10y"],20.0)
+        self.assertNotIn("59001",rows)
 
 if __name__ == "__main__":
     unittest.main()
