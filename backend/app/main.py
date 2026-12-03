@@ -47,7 +47,7 @@ def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float 
     if max_vacancy is not None: query=query.where(City.vacancy_rate <= max_vacancy)
     if min_tenant_growth is not None: query=query.where(City.tenant_household_growth >= min_tenant_growth)
     # Le score est recalculé à la lecture : ne jamais trier sur une valeur persistée potentiellement périmée.
-    if sort == "score":
+    if sort == "score" or scored_only:
         rows=db.scalars(query).all()
     else:
         rows=db.scalars(query.order_by(allowed[sort].desc().nullslast()).limit(min(max(limit,1),1000))).all()
@@ -55,9 +55,11 @@ def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float 
     for c in rows:
         score,status,coverage,families=compute_score(c)
         items.append({k:getattr(c,k) for k in ["insee_code","name","department","rent_monthly_m2","price_m2","gross_yield","private_vacant","private_vacant_over_2y","vacancy_rate","dvf_median_price_m2","dvf_sales_count","population","population_year","score_status","coverage","data_quality"]}|{"score":score,"score_status":status,"coverage":coverage,"family_scores":families})
+    if scored_only:
+        items=[item for item in items if item["score"] is not None]
     if sort == "score":
         items.sort(key=lambda item: (item["score"] is not None, item["score"] if item["score"] is not None else -1), reverse=True)
-        items=items[:min(max(limit,1),1000)]
+    items=items[:min(max(limit,1),1000)]
     return {"count":len(items),"items":items,"filters":{"min_yield":min_yield,"max_price":max_price,"min_population":min_population,"max_vacancy":max_vacancy,"min_tenant_growth":min_tenant_growth,"scored_only":scored_only},"note":"Les filtres numériques sont appliqués en base ; les notes sont recalculées à la lecture et les données absentes ne sont jamais transformées en zéro."}
 
 @app.get("/api/cities/{insee_code}")
