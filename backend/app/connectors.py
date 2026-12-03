@@ -51,14 +51,22 @@ def normalize_lovac(records):
         code=str(code).strip()
         if not code or code.lower() in {"nan","none"}: continue
         name=_find(r,["LIBGEO_26"]) or code
-        vacant=_int(_find(r,["pp_vacant_26"]))
-        vacant2=_int(_find(r,["pp_vacant_plus_2ans_26"]))
+        # Use a matched 2025 numerator and denominator; 2026 counts are not
+        # divided by the 2025 private-stock denominator.
+        vacant=_int(_find(r,["pp_vacant_25"]))
+        vacant2=_int(_find(r,["pp_vacant_plus_2ans_25"]))
         stock=_int(_find(r,["ff_pp_total_25"]))
+        vacant_2020=_int(_find(r,["pp_vacant_20"]))
+        stock_2020=_int(_find(r,["ff_pp_total_20"]))
+        rate_2025=100*vacant/stock if vacant is not None and stock and stock>0 else None
+        rate_2020=100*vacant_2020/stock_2020 if vacant_2020 is not None and stock_2020 and stock_2020>0 else None
         out[code]={"insee_code":code,"name":str(name).strip(),
             "department":str(_find(r,["LIB_DEP"]) or _find(r,["DEP"]) or "") or None,
             "region":str(_find(r,["LIB_REG"]) or "") or None,
             "private_vacant":vacant,"private_vacant_over_2y":vacant2,"private_stock":stock,
-            "vacancy_rate":100*vacant/stock if vacant is not None and stock and stock>0 else None,
+            "vacancy_rate":rate_2025,
+            "vacancy_rate_2020":rate_2020,
+            "vacancy_rate_change_5y":rate_2025-rate_2020 if rate_2025 is not None and rate_2020 is not None else None,
             "long_term_vacancy_rate":100*vacant2/stock if vacant2 is not None and stock and stock>0 else None}
     return out
 
