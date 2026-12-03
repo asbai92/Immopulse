@@ -74,7 +74,7 @@ def sync_insee():
         for code,values in tenants.items():
             rows.setdefault(code,{}).update(values)
         for code,values in rows.items(): _upsert(db,code,values)
-        return len(rows),f"Population communale INSEE Melodi ({dataset}), revenus/pauvreté du comparateur territorial 2026 et historique des ménages locataires LOG T10 (2012/2017/2023)."
+        return len(rows),f"Population communale INSEE Melodi ({dataset}), revenus/pauvreté du comparateur territorial 2026 et historique des ménages locataires LOG T10 et des résidences principales LOG T2 (2012/2017/2023), avec écart de croissance demande/parc."
 
     return _run("INSEE",work)
 
