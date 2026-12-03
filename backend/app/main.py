@@ -41,6 +41,11 @@ def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float 
     if sort not in allowed: raise HTTPException(status_code=400,detail="Tri non autorisé")
     query=select(City)
     if q: query=query.where(City.name.ilike(f"%{q}%"))
+    if min_yield is not None: query=query.where(City.gross_yield >= min_yield)
+    if max_price is not None: query=query.where(City.price_m2 <= max_price)
+    if min_population is not None: query=query.where(City.population >= min_population)
+    if max_vacancy is not None: query=query.where(City.vacancy_rate <= max_vacancy)
+    if min_tenant_growth is not None: query=query.where(City.tenant_household_growth >= min_tenant_growth)
     # Le score est recalculé à la lecture : ne jamais trier sur une valeur persistée potentiellement périmée.
     if sort == "score":
         rows=db.scalars(query).all()
