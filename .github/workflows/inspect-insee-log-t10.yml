@@ -35,21 +35,22 @@ jobs:
           con.execute("LOAD httpfs")
           con.execute("SET enable_progress_bar = false")
 
-          print("SCHEMA")
-          print(con.execute(f"DESCRIBE SELECT * FROM read_parquet('{url}')").fetchdf().to_string(index=False))
+          def show(title, sql):
+              print(f"\\n{title}", flush=True)
+              cursor = con.execute(sql)
+              print(" | ".join(item[0] for item in cursor.description), flush=True)
+              for row in cursor.fetchall():
+                  print(" | ".join("" if value is None else str(value) for value in row), flush=True)
 
-          print("\nTABLES NAMED LOG T10")
-          tables = con.execute(f"""
+          show("SCHEMA", f"DESCRIBE SELECT * FROM read_parquet('{url}')")
+          show("TABLES NAMED LOG T10", f"""
               SELECT DISTINCT ID_TAB, ID_TAB_LABEL
               FROM read_parquet('{url}')
               WHERE lower(CAST(ID_TAB_LABEL AS VARCHAR)) LIKE '%statut d''occupation%'
                  OR CAST(ID_TAB AS VARCHAR) LIKE '%LOG_T10%'
               ORDER BY ID_TAB
-          """).fetchdf()
-          print(tables.to_string(index=False))
-
-          print("\nCOMMUNE TENURE ROWS")
-          rows = con.execute(f"""
+          """)
+          show("COMMUNE TENURE ROWS", f"""
               SELECT GEO_OBJECT, GEO, GEO_LABEL, TIME_PERIOD, ID_TAB,
                      ID_TAB_LABEL, TAB_MEASURE, TAB_MEASURE_LABEL,
                      OBS_VALUE, OBS_STATUS, UNIT_MEASURE, CONF_STATUS
@@ -62,7 +63,6 @@ jobs:
                 )
                 AND (GEO IN ('59350','59360','75056') OR GEO_LABEL IN ('Lille','Loos','Paris'))
               ORDER BY GEO, ID_TAB, TIME_PERIOD, TAB_MEASURE
-          """).fetchdf()
-          print(rows.to_string(index=False))
-          print("\nInspection only: no production mapping has been activated.")
+          """)
+          print("\\nInspection only: no production mapping has been activated.", flush=True)
           PY
