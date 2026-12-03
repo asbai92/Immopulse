@@ -36,8 +36,8 @@ def sync_source(source: str, background_tasks: BackgroundTasks):
     return {"accepted":True,"message":f"Synchronisation {source} lancée."}
 
 @app.get("/api/cities")
-def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float | None=Query(default=None, ge=0, le=30), max_price: float | None=Query(default=None, gt=0), min_population: int | None=Query(default=None, ge=0), max_vacancy: float | None=Query(default=None, ge=0, le=100), min_tenant_growth: float | None=None, scored_only: bool=False, db: Session=Depends(get_db)):
-    allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"long_term_vacancy_rate":City.long_term_vacancy_rate,"price_m2":City.price_m2,"tenant_household_growth":City.tenant_household_growth,"population_growth_5y":City.population_growth_5y,"name":City.name,"score":City.score}
+def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float | None=Query(default=None, ge=0, le=30), max_price: float | None=Query(default=None, gt=0), min_population: int | None=Query(default=None, ge=0), max_vacancy: float | None=Query(default=None, ge=0, le=100), min_tenant_growth: float | None=None, min_demand_supply_gap: float | None=None, scored_only: bool=False, db: Session=Depends(get_db)):
+    allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"long_term_vacancy_rate":City.long_term_vacancy_rate,"price_m2":City.price_m2,"tenant_household_growth":City.tenant_household_growth,"demand_supply_pressure":City.demand_supply_pressure,"population_growth_5y":City.population_growth_5y,"name":City.name,"score":City.score}
     if sort not in allowed: raise HTTPException(status_code=400,detail="Tri non autorisé")
     query=select(City)
     if q: query=query.where(City.name.ilike(f"%{q}%"))
@@ -46,6 +46,7 @@ def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float 
     if min_population is not None: query=query.where(City.population >= min_population)
     if max_vacancy is not None: query=query.where(City.vacancy_rate <= max_vacancy)
     if min_tenant_growth is not None: query=query.where(City.tenant_household_growth >= min_tenant_growth)
+    if min_demand_supply_gap is not None: query=query.where(City.demand_supply_pressure >= min_demand_supply_gap)
     # Le score est recalculé à la lecture : ne jamais trier sur une valeur persistée potentiellement périmée.
     if sort == "score" or scored_only:
         rows=db.scalars(query).all()
@@ -54,13 +55,13 @@ def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float 
     items=[]
     for c in rows:
         score,status,coverage,families=compute_score(c)
-        items.append({k:getattr(c,k) for k in ["insee_code","name","department","rent_monthly_m2","price_m2","gross_yield","private_vacant","private_vacant_over_2y","vacancy_rate","dvf_median_price_m2","dvf_sales_count","population","population_year","score_status","coverage","data_quality"]}|{"score":score,"score_status":status,"coverage":coverage,"family_scores":families})
+        items.append({k:getattr(c,k) for k in ["insee_code","name","department","rent_monthly_m2","price_m2","gross_yield","private_vacant","private_vacant_over_2y","vacancy_rate","dvf_median_price_m2","dvf_sales_count","population","population_year","tenant_household_growth","demand_supply_pressure","score_status","coverage","data_quality"]}|{"score":score,"score_status":status,"coverage":coverage,"family_scores":families})
     if scored_only:
         items=[item for item in items if item["score"] is not None]
     if sort == "score":
         items.sort(key=lambda item: (item["score"] is not None, item["score"] if item["score"] is not None else -1), reverse=True)
     items=items[:min(max(limit,1),1000)]
-    return {"count":len(items),"items":items,"filters":{"min_yield":min_yield,"max_price":max_price,"min_population":min_population,"max_vacancy":max_vacancy,"min_tenant_growth":min_tenant_growth,"scored_only":scored_only},"note":"Les filtres numériques sont appliqués en base ; les notes sont recalculées à la lecture et les données absentes ne sont jamais transformées en zéro."}
+    return {"count":len(items),"items":items,"filters":{"min_yield":min_yield,"max_price":max_price,"min_population":min_population,"max_vacancy":max_vacancy,"min_tenant_growth":min_tenant_growth,"min_demand_supply_gap":min_demand_supply_gap,"scored_only":scored_only},"note":"Les filtres numériques sont appliqués en base ; les notes sont recalculées à la lecture et les données absentes ne sont jamais transformées en zéro."}
 
 @app.get("/api/cities/{insee_code}")
 def city_detail(insee_code: str, db: Session=Depends(get_db)):
