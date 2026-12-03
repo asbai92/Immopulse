@@ -60,6 +60,14 @@ def _upsert(db,code,values,source_fields=None):
         return city
     return _apply_source_snapshot(city, values, source_fields)
 
+def _replace_source_snapshot(db, rows, fields):
+    """Clear a source's old national snapshot, then apply its latest full result."""
+    for city in db.scalars(select(City)).all():
+        for field in fields:
+            setattr(city, field, None)
+    for code, values in rows.items():
+        _upsert(db, code, values, fields)
+
 def _refresh_scores(db):
     for city in db.scalars(select(City)).all():
         score,status,coverage,_=compute_score(city)
@@ -83,21 +91,21 @@ def _run(source,fn):
 def sync_lovac():
     def work(db):
         rows=normalize_lovac(fetch_lovac())
-        for code,v in rows.items(): _upsert(db,code,v,SOURCE_FIELDS["lovac"])
+        _replace_source_snapshot(db,rows,SOURCE_FIELDS["lovac"])
         return len(rows),"Données LOVAC millésime 2025 : vacance et stock utilisent le même millésime ; évolution comparée à 2020. Les valeurs secretisées restent manquantes."
     return _run("LOVAC",work)
 
 def sync_terralyse():
     def work(db):
         rows,title=fetch_terralyse()
-        for code,v in rows.items(): _upsert(db,code,v,SOURCE_FIELDS["terralyse"])
+        _replace_source_snapshot(db,rows,SOURCE_FIELDS["terralyse"])
         return len(rows),f"Ressource automatique : {title}. Les champs non publiés sont remis à indisponible."
     return _run("TERRALYSE",work)
 
 def sync_dvf():
     def work(db):
         frame,title=fetch_dvf(); rows=aggregate_dvf(frame)
-        for code,v in rows.items(): _upsert(db,code,v,SOURCE_FIELDS["dvf"])
+        _replace_source_snapshot(db,rows,SOURCE_FIELDS["dvf"])
         return len(rows),f"DVF agrégé par commune depuis {title}. Les communes sans transaction exploitable ne conservent pas d'ancienne statistique."
     return _run("DVF",work)
 
@@ -111,7 +119,7 @@ def sync_insee():
             rows.setdefault(code,{}).update(values)
         for code,values in tenants.items():
             rows.setdefault(code,{}).update(values)
-        for code,values in rows.items(): _upsert(db,code,values,SOURCE_FIELDS["insee"])
+        _replace_source_snapshot(db,rows,SOURCE_FIELDS["insee"])
         return len(rows),f"Population communale INSEE Melodi ({dataset}), revenus/pauvreté du comparateur territorial 2026 et historique des ménages locataires LOG T10 et des résidences principales LOG T2 (2012/2017/2023). Les valeurs absentes ou confidentielles remplacent les anciennes valeurs."
     return _run("INSEE",work)
 
