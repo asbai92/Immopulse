@@ -46,7 +46,7 @@ def sync_lovac():
     def work(db):
         rows=normalize_lovac(fetch_lovac())
         for code,v in rows.items(): _upsert(db,code,v)
-        return len(rows),"Données LOVAC agrégées par commune ; les valeurs secretisées restent manquantes."
+        return len(rows),"Données LOVAC millésime 2025 : vacance et stock utilisent le même millésime ; évolution comparée à 2020. Les valeurs secretisées restent manquantes."
     return _run("LOVAC",work)
 
 def sync_terralyse():
