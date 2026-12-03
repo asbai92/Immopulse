@@ -1,6 +1,6 @@
 import unittest
 
-from app.insee_log_t10 import normalize_insee_log_t10
+from app.insee_log_t10 import normalize_insee_log_t10, normalize_insee_primary_residences
 
 
 class InseeLogT10Tests(unittest.TestCase):
@@ -37,6 +37,17 @@ class InseeLogT10Tests(unittest.TestCase):
         result = normalize_insee_log_t10(rows)
         self.assertNotIn("59360", result)
         self.assertNotIn("59361", result)
+
+    def test_primary_residences_and_household_growth_from_log_t9(self):
+        rows = [
+            ("59360", "Loos", "2012", 11200.0, "A", None),
+            ("59360", "Loos", "2017", 11900.0, "A", None),
+            ("59360", "Loos", "2023", 12800.0, "A", None),
+        ]
+        result = normalize_insee_primary_residences(rows)
+        self.assertEqual(result["59360"]["primary_residences_2023"], 12800.0)
+        self.assertAlmostEqual(result["59360"]["household_growth"], (12800 / 11900 - 1) * 100)
+        self.assertAlmostEqual(result["59360"]["primary_residence_growth_10y"], (12800 / 11200 - 1) * 100)
 
     def test_growth_is_missing_when_prior_census_is_unavailable(self):
         result = normalize_insee_log_t10([
