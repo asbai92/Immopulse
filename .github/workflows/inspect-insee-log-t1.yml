@@ -36,23 +36,27 @@ jobs:
               assert f.read(4)==b"PAR1"
           print("INSEE Parquet integrity: OK",p.stat().st_size)
           PY
-      - name: Inspect LOG T1 commune measures
+      - name: Inspect all housing table IDs for target communes
         run: |
           python - <<'PY'
           import duckdb
           c=duckdb.connect()
           c.execute("SET memory_limit='5GB'")
           p='/tmp/dossier_complet.parquet'
-          rows=c.execute("""
-            SELECT GEO,GEO_LABEL,TIME_PERIOD,ID_TAB,ID_TAB_LABEL,TAB_MEASURE,TAB_MEASURE_LABEL,OBS_VALUE,OBS_STATUS,CONF_STATUS
-            FROM read_parquet(?)
-            WHERE GEO_OBJECT='COM'
-              AND TIME_PERIOD IN ('2012','2017','2023')
-              AND GEO IN ('COM-59360','COM-59350','COM-75056')
-              AND (LOWER(ID_TAB_LABEL) LIKE '%logement%' OR LOWER(ID_TAB) LIKE '%log%')
-            ORDER BY ID_TAB,GEO,TIME_PERIOD,TAB_MEASURE
-          """,[p]).fetchall()
-          for row in rows:
-              print(" | ".join("" if x is None else str(x) for x in row))
-          print("TOTAL_ROWS",len(rows))
+          for where,params in [
+              ("GEO_OBJECT='COM' AND GEO_LABEL ILIKE '%Lille%' AND TIME_PERIOD IN ('2012','2017','2023')",[]),
+              ("GEO_OBJECT='COM' AND GEO IN ('59360','59350','75056') AND TIME_PERIOD IN ('2012','2017','2023')",[]),
+              ("GEO_OBJECT='COM' AND GEO IN ('COM-59360','COM-59350','COM-75056') AND TIME_PERIOD IN ('2012','2017','2023')",[])
+          ]:
+              print("\\nFILTER",where)
+              rows=c.execute(f"""
+                SELECT GEO,GEO_LABEL,TIME_PERIOD,ID_TAB,ID_TAB_LABEL,TAB_MEASURE,TAB_MEASURE_LABEL,OBS_VALUE,OBS_STATUS,CONF_STATUS
+                FROM read_parquet(?)
+                WHERE {where}
+                  AND (LOWER(ID_TAB_LABEL) LIKE '%log%' OR LOWER(ID_TAB) LIKE '%log%')
+                ORDER BY GEO,ID_TAB,TIME_PERIOD,TAB_MEASURE
+              """,[p,*params]).fetchall()
+              for row in rows[:300]:
+                  print(" | ".join("" if x is None else str(x) for x in row))
+              print("ROWS",len(rows))
           PY
