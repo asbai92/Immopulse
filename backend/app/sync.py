@@ -1,0 +1,67 @@
+from datetime import datetime, timezone
+from sqlalchemy import select
+from .db import SessionLocal
+from .models import City, SourceRun
+from .connectors import fetch_lovac, normalize_lovac, fetch_terralyse, fetch_insee_population, fetch_dvf, aggregate_dvf
+
+def _start(db,source):
+    run=SourceRun(source=source,status="running",rows_received=0,started_at=datetime.now(timezone.utc))
+    db.add(run); db.commit(); db.refresh(run); return run
+
+def _finish(db,run,status,rows,message):
+    run.status=status; run.rows_received=rows; run.message=(message or "")[:2000]
+    run.finished_at=datetime.now(timezone.utc); db.commit()
+
+def _upsert(db,code,values):
+    city=db.scalar(select(City).where(City.insee_code==code))
+    if city is None:
+        city=City(insee_code=code,name=values.get("name") or code); db.add(city)
+    for k,v in values.items():
+        if k!="insee_code" and v is not None and hasattr(city,k): setattr(city,k,v)
+    return city
+
+def _run(source,fn):
+    db=SessionLocal(); run=_start(db,source)
+    try:
+        count,message=fn(db)
+        _finish(db,run,"success",count,message)
+    except Exception as e:
+        _finish(db,run,"error",0,str(e))
+    result={"source":source,"status":run.status,"rows":run.rows_received,"message":run.message}
+    db.close(); return result
+
+def sync_lovac():
+    def work(db):
+        rows=normalize_lovac(fetch_lovac())
+        for code,v in rows.items(): _upsert(db,code,v)
+        return len(rows),"Données LOVAC agrégées par commune ; les valeurs secretisées restent manquantes."
+    return _run("LOVAC",work)
+
+def sync_terralyse():
+    def work(db):
+        rows,title=fetch_terralyse()
+        for code,v in rows.items(): _upsert(db,code,v)
+        return len(rows),f"Ressource automatique : {title}. Mapping à contrôler sur le fichier réel."
+    return _run("TERRALYSE",work)
+
+def sync_dvf():
+    def work(db):
+        frame,title=fetch_dvf(); rows=aggregate_dvf(frame)
+        for code,v in rows.items(): _upsert(db,code,v)
+        return len(rows),f"DVF agrégé par commune depuis {title}."
+    return _run("DVF",work)
+
+def sync_insee():
+    def work(db):
+        payload,dataset=fetch_insee_population()
+        count=len(payload.get("observations",[])) if isinstance(payload,dict) and isinstance(payload.get("observations"),list) else 0
+        return count,f"API Melodi interrogée ({dataset}) ; structure à valider avant affectation de valeurs démographiques."
+    result=_run("INSEE",work)
+    if result["status"]=="success":
+        db=SessionLocal(); run=db.scalar(select(SourceRun).where(SourceRun.source=="INSEE").order_by(SourceRun.id.desc()).limit(1))
+        if run: run.status="validation_required"; db.commit(); result["status"]="validation_required"
+        db.close()
+    return result
+
+def sync_all():
+    return [sync_lovac(),sync_terralyse(),sync_dvf(),sync_insee()]
