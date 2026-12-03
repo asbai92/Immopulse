@@ -84,6 +84,7 @@ def main():
     failures = []
     for source in sources:
         print(f"\n=== Audit {source.upper()} ===", flush=True)
+        result = None
         try:
             result = AUDITORS[source]()
             commune_count = result["communes" if source != "insee" else "merged_communes"]
@@ -119,7 +120,7 @@ def main():
         except Exception as exc:
             failures.append({"source": source, "error": str(exc)})
             # Preserve measured counts and coverage details even when a threshold fails.
-            partial = locals().get("result")
+            partial = result
             if isinstance(partial, dict):
                 partial["status"] = "error"
                 partial["error"] = str(exc)
