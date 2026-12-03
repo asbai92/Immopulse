@@ -77,7 +77,9 @@ AUDITORS = {"lovac": audit_lovac, "terralyse": audit_terralyse,
 
 def main():
     selected = sys.argv[1] if len(sys.argv) > 1 else "lovac"
-    sources = list(AUDITORS) if selected == "all" else [selected]
+    sources = list(AUDITORS) if selected == "all" else (
+        [name for name in AUDITORS if name != "lovac"] if selected == "remaining" else [selected]
+    )
     if any(source not in AUDITORS for source in sources):
         raise SystemExit(f"Source inconnue : {selected}")
     report = {"result": "success", "sources": {}}
