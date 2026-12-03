@@ -245,7 +245,7 @@ def normalize_insee_comparator(frame):
             target="median_income"
         elif "tauxdechomage" in label:
             target="unemployment_rate"
-        elif "partdesmenagesproprietairesdeleuresidenceprincipale" in label:
+        elif "partdesmenagesproprietairesdeleurresidenceprincipale" in label:
             # Convert the owner-occupied share into the complementary tenant share.
             target="tenant_household_share"
             value=100.0-value
