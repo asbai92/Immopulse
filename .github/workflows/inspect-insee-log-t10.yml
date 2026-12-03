@@ -2,6 +2,9 @@ name: Inspect INSEE LOG T10
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-insee-log-t10.yml'
 
 permissions:
   contents: read
