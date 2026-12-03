@@ -122,9 +122,66 @@ def fetch_terralyse():
         if price is not None and median: values["price_vs_department"]=(price/median-1)*100
     return rows,res.get("title","Ressource Terralyse")
 
+def _melodi_value(observation):
+    measures=observation.get("measures") or {}
+    for key in ("OBS_VALUE_NIVEAU","OBS_VALUE"):
+        value=measures.get(key)
+        if isinstance(value,dict):
+            value=value.get("value")
+        if value is not None:
+            return _num(value)
+    return None
+
+def _melodi_dimension(observation,key):
+    dimensions=observation.get("dimensions") or {}
+    value=dimensions.get(key)
+    if isinstance(value,dict):
+        value=value.get("id") or value.get("value") or value.get("label")
+    return str(value) if value is not None else None
+
+def normalize_insee_population(payload):
+    observations=payload.get("observations",[]) if isinstance(payload,dict) else []
+    by_code={}
+    for obs in observations:
+        geo=_melodi_dimension(obs,"GEO")
+        if not geo:
+            continue
+        code=geo.split("-")[-1].strip()
+        if len(code) not in (5,) or not code[:2].isdigit():
+            continue
+        period=_melodi_dimension(obs,"TIME_PERIOD")
+        measure=_melodi_dimension(obs,"RP_MEASURE")
+        sex=_melodi_dimension(obs,"SEX")
+        age=_melodi_dimension(obs,"AGE")
+        # Only the total population observation is retained; age/sex subgroups
+        # would otherwise duplicate the municipality's population.
+        if measure not in (None,"POP") or sex not in (None,"_T") or age not in (None,"_T"):
+            continue
+        value=_melodi_value(obs)
+        if value is None or not period:
+            continue
+        by_code.setdefault(code,{})[period]=value
+    result={}
+    for code,periods in by_code.items():
+        available=sorted(periods, key=lambda x:int(x) if x.isdigit() else -1)
+        if not available:
+            continue
+        latest=available[-1]
+        current=periods[latest]
+        previous5=periods.get("2017")
+        previous10=periods.get("2012")
+        result[code]={
+            "population":int(round(current)),
+            "population_year":latest,
+            "population_growth_5y":((current/previous5)-1)*100 if previous5 and previous5>0 else None,
+            "population_growth_10y":((current/previous10)-1)*100 if previous10 and previous10>0 else None,
+        }
+    return result
+
 def fetch_insee_population():
     dataset=os.getenv("INSEE_DATASET_ID","DS_RP_POPULATION_PRINC").strip()
-    r=SESSION.get(f"https://api.insee.fr/melodi/data/{dataset}",params={"GEO":"COM"},headers={"Accept":"application/json"},timeout=TIMEOUT)
+    params={"GEO":"COM","SEX":"_T","AGE":"_T","RP_MEASURE":"POP","maxResult":40000}
+    r=SESSION.get(f"https://api.insee.fr/melodi/data/{dataset}",params=params,headers={"Accept":"application/json"},timeout=TIMEOUT)
     r.raise_for_status()
     return r.json(),dataset
 
