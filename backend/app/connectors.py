@@ -236,7 +236,7 @@ def aggregate_dvf(df):
     x=x[(x["type"].astype(str).str.strip().str.lower()=="appartement") &
         (x["value"]>10000) & (x["surface"]>=9) & (x["surface"]<=300)]
     x["code"]=x["dep"]+x["com"].str.zfill(3)
-    x=x[x["code"].str.match(r"^(\\d{5}|2A\\d{3}|2B\\d{3})$")]
+    x=x[x["code"].str.match(r"^(\d{5}|2A\d{3}|2B\d{3})$")]
     if x.empty:
         return {}
     # A DVF disposition is one mutation. Its fonciere value is repeated on
