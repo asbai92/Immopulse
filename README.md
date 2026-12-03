@@ -1,44 +1,42 @@
-# IMMO PULSE V0.4 — ingestion multi-sources
+# IMMO PULSE — V0.5
 
-## Lancement
-Installer Docker Desktop, décompresser, ouvrir un terminal dans le dossier, lancer :
-`docker compose up --build`
-Puis ouvrir `http://localhost:8000` et cliquer sur **Synchroniser les sources**.
+Outil privé d'analyse des marchés locatifs français. Profil de notation : rendement élevé avec tolérance au risque modérée.
 
-Le backend est local et écoute uniquement sur 127.0.0.1. SQLite est conservée dans un volume Docker.
+## Démarrage local
+1. Installer Docker Desktop.
+2. Cloner le dépôt : `git clone https://github.com/asbai92/Immopulse.git`
+3. Entrer dans le dossier : `cd Immopulse`
+4. Lancer : `docker compose up --build`
+5. Ouvrir http://localhost:8000.
 
-## Connecteurs
-- LOVAC : API tabulaire data.gouv.fr.
-- Terralyse : découverte de la ressource dans les métadonnées data.gouv.fr, téléchargement côté serveur et parsing.
-- DVF : découverte du millésime récent dans les métadonnées officielles, téléchargement automatique de l'archive et agrégation communale des prix d'appartements et volumes de ventes.
-- INSEE : appel à l'API Melodi. La réponse est enregistrée comme état de validation, sans affecter de chiffres aux communes tant que la structure de dimensions et le millésime ne sont pas contrôlés.
+Le port est publié sur `127.0.0.1` uniquement. La base SQLite persiste dans un volume Docker. Pour arrêter : `docker compose down`. Pour supprimer aussi les données locales : `docker compose down -v`.
 
-## Pourquoi DVF n'est pas une API ?
-L'État diffuse les fichiers DVF officiels semestriellement. Le serveur les récupère automatiquement. On ne dépend donc pas d'une API tierce non officielle. Les données transactionnelles sont agrégées à la commune ; aucune ligne de vente ou information permettant de retrouver un particulier n'est affichée.
+## API
+- `GET /api/health` — santé du service.
+- `GET /api/stats` — compteurs de couverture.
+- `GET /api/sources` — dernière exécution de chaque source.
+- `POST /api/sync/all` — lance les synchronisations.
+- `GET /api/cities?sort=gross_yield&limit=1000` — classement brut.
+- `GET /api/cities/{code_insee}` — fiche commune et détail des familles.
 
-## Endpoints
-- GET `/api/health`
-- GET `/api/sources`
-- GET `/api/stats`
-- GET `/api/cities?sort=gross_yield&limit=1000`
-- POST `/api/sync/lovac`
-- POST `/api/sync/terralyse`
-- POST `/api/sync/dvf`
-- POST `/api/sync/insee`
-- POST `/api/sync/all`
+## Scoring V0.5
+Pondérations : rendement 35 %, demande 25 %, vacance/concurrence 20 %, économie 10 %, démographie 5 %, attractivité 5 %. Les sous-critères sont normalisés sur 100 puis agrégés. Les critères absents ne sont jamais transformés en zéro. Une note globale n'est affichée que si les six familles sont présentes et si la couverture pondérée atteint 70 %. Si demande < 40/100 ou vacance < 35/100, le score total est plafonné à 69/100.
 
-## Limites de cette version
-- Le schéma exact de Melodi doit être validé avant d'intégrer population, ménages, emploi et chômage.
-- Le mapping Terralyse est prudent mais doit être contrôlé sur les en-têtes du fichier réel.
-- L'agrégation DVF est une première estimation du prix médian des appartements par commune. Elle devra être affinée : mutations multi-lots, dépendances, ventes atypiques, seuils d'échantillon et territoires non couverts.
-- La vacance LOVAC n'est pas assimilable à la vacance locative instantanée des annonces.
-- Pas encore de score global sur 100 : on refuse de calculer une note complète sur deux ou trois familles seulement.
-- Pas encore de système de comptes, d'hébergement public ou de sauvegarde distante.
+Les bornes de normalisation sont des paramètres initiaux à calibrer sur données observées et tests historiques. Le score n'est pas une promesse de rendement et ne remplace pas l'analyse d'un bien.
+
+## Connecteurs et limites
+- LOVAC : données agrégées de vacance du parc privé, avec secret statistique. Les valeurs masquées restent nulles.
+- Terralyse : loyers, prix et rendements communaux issus de données publiées. Le choix de ressource et le mapping des colonnes doivent être confirmés sur le fichier réellement téléchargé.
+- DVF : tentative de découverte et agrégation de fichiers officiels. Les mutations multi-lots et cas particuliers exigent encore une validation métier ; les chiffres DVF restent exploratoires.
+- INSEE Melodi : l'appel est effectué, mais les observations ne sont pas affectées aux communes tant que la structure de dimensions et la période ne sont pas vérifiées.
+
+La synchronisation hebdomadaire est disponible via `SYNC_ON_START=true`. La valeur par défaut est false pour éviter de déclencher des téléchargements lourds sans action explicite.
+
+## Tests
+Depuis `backend` : `python -m unittest discover -s ../tests`.
 
 ## Sources
-- INSEE Melodi : https://www.insee.fr/fr/information/1302169?question=comment-utiliser-l-api-melodi
-- Base dossier complet INSEE : https://www.insee.fr/fr/statistiques/5359146
+- INSEE Melodi : https://www.insee.fr/fr/information/1302169
 - LOVAC : https://www.data.gouv.fr/datasets/logements-vacants-du-parc-prive-par-commune-departement-region-france-de-2020-a-2026
 - Terralyse : https://www.data.gouv.fr/datasets/loyers-prix-et-rendement-locatif-brut-par-commune-millesime-2026
 - DVF : https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres
-- DVF+ open-data : https://www.data.gouv.fr/datasets/dvf-open-data
