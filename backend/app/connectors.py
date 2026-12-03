@@ -1,4 +1,4 @@
-import io, os, re, time, zipfile
+import io, os, re, time, zipfile, unicodedata
 import requests
 import pandas as pd
 
@@ -75,10 +75,16 @@ def _download_frame(api,prefer=("commune","france")):
         except Exception: df=pd.read_csv(io.BytesIO(raw),sep=";",dtype=str,low_memory=False)
     return df,res
 
+def _norm(value):
+    value=unicodedata.normalize("NFKD",str(value))
+    value="".join(ch for ch in value if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+","",value.lower())
+
 def _column(df,needles):
-    for col in df.columns:
-        norm=re.sub(r"[^a-z0-9]+","",str(col).lower())
-        if any(re.sub(r"[^a-z0-9]+","",n.lower()) in norm for n in needles): return col
+    normalized={col:_norm(col) for col in df.columns}
+    targets=[_norm(n) for n in needles]
+    for col,norm in normalized.items():
+        if any(target in norm for target in targets): return col
     return None
 
 def fetch_terralyse():
