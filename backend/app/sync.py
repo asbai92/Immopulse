@@ -120,7 +120,7 @@ def sync_terralyse():
 def sync_dvf():
     def work(db):
         frame,title=fetch_dvf(); rows=aggregate_dvf(frame)
-        _replace_source_snapshot(db,rows,SOURCE_FIELDS["dvf"])
+        _replace_source_snapshot(db,rows,SOURCE_FIELDS["dvf"],min_retention=0.40)
         return len(rows),f"DVF agrégé par commune depuis {title}. Les communes sans transaction exploitable ne conservent pas d'ancienne statistique."
     return _run("DVF",work)
 
