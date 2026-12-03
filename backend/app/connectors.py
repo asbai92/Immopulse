@@ -21,6 +21,10 @@ def _int(v):
     n=_num(v)
     return int(n) if n is not None else None
 
+def _valid_commune_code(value):
+    code=str(value or "").strip().upper()
+    return code if re.fullmatch(r"(?:\\d{5}|2[AB]\\d{3})",code) else None
+
 def _find(row,candidates):
     lower={str(k).lower():k for k in row.keys()}
     for c in candidates:
@@ -73,8 +77,8 @@ def normalize_lovac(records):
     for r in records:
         code=_find(r,["CODGEO_26"])
         if code is None: continue
-        code=str(code).strip()
-        if not code or code.lower() in {"nan","none"}: continue
+        code=_valid_commune_code(code)
+        if code is None: continue
         name=_find(r,["LIBGEO_26"]) or code
         # Use a matched 2025 numerator and denominator; 2026 counts are not
         # divided by the 2025 private-stock denominator.
@@ -137,8 +141,8 @@ def fetch_terralyse():
     if missing: raise RuntimeError("Terralyse : colonnes attendues absentes : "+", ".join(missing))
     rows={}
     for _,row in df.iterrows():
-        code=str(row[required["code"]]).strip()
-        if not code or code.lower() in {"nan","null"}: continue
+        code=_valid_commune_code(row[required["code"]])
+        if code is None: continue
         price=_num(row[required["price"]]); rent=_num(row[required["rent"]]); gross=_num(row[required["yield"]])
         reliable_value=str(row[required["rent_reliable"]]).strip().lower()
         confidence=100.0 if reliable_value in {"oui","true","1"} else (0.0 if reliable_value in {"non","false","0"} else None)
