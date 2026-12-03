@@ -46,10 +46,11 @@ jobs:
           rows=c.execute("""
             SELECT GEO,GEO_LABEL,TIME_PERIOD,ID_TAB,ID_TAB_LABEL,TAB_MEASURE,TAB_MEASURE_LABEL,OBS_VALUE,OBS_STATUS,CONF_STATUS
             FROM read_parquet(?)
-            WHERE GEO_OBJECT='COM' AND ID_TAB='LOG_T1'
+            WHERE GEO_OBJECT='COM'
               AND TIME_PERIOD IN ('2012','2017','2023')
               AND GEO IN ('COM-59360','COM-59350','COM-75056')
-            ORDER BY GEO,TIME_PERIOD,TAB_MEASURE
+              AND (LOWER(ID_TAB_LABEL) LIKE '%logement%' OR LOWER(ID_TAB) LIKE '%log%')
+            ORDER BY ID_TAB,GEO,TIME_PERIOD,TAB_MEASURE
           """,[p]).fetchall()
           for row in rows:
               print(" | ".join("" if x is None else str(x) for x in row))
