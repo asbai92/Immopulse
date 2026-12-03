@@ -13,12 +13,12 @@ from .scheduler import start_scheduler
 ensure_schema()
 if os.getenv("SYNC_ON_START", "false").lower() == "true":
     start_scheduler()
-app = FastAPI(title="IMMO PULSE API", version="0.5.0")
+app = FastAPI(title="IMMO PULSE API", version="0.6.0")
 FRONTEND = Path(os.getenv("FRONTEND_DIR", "/app/frontend"))
 
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):
-    return {"status":"ok","app":"IMMO PULSE","version":"0.5.0","cities_in_database":db.scalar(select(func.count(City.id))) or 0}
+    return {"status":"ok","app":"IMMO PULSE","version":"0.6.0","cities_in_database":db.scalar(select(func.count(City.id))) or 0}
 
 @app.get("/api/sources")
 def sources(db: Session = Depends(get_db)):
@@ -39,15 +39,21 @@ def sync_source(source: str, background_tasks: BackgroundTasks):
 def cities(q: str="", sort: str="gross_yield", limit: int=100, db: Session=Depends(get_db)):
     allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"price_m2":City.price_m2,"name":City.name,"score":City.score}
     if sort not in allowed: raise HTTPException(status_code=400,detail="Tri non autorisé")
-    order=allowed[sort]
     query=select(City)
     if q: query=query.where(City.name.ilike(f"%{q}%"))
-    rows=db.scalars(query.order_by(order.desc().nullslast()).limit(min(max(limit,1),1000))).all()
+    # Le score est recalculé à la lecture : ne jamais trier sur une valeur persistée potentiellement périmée.
+    if sort == "score":
+        rows=db.scalars(query).all()
+    else:
+        rows=db.scalars(query.order_by(allowed[sort].desc().nullslast()).limit(min(max(limit,1),1000))).all()
     items=[]
     for c in rows:
         score,status,coverage,families=compute_score(c)
         items.append({k:getattr(c,k) for k in ["insee_code","name","department","rent_monthly_m2","price_m2","gross_yield","private_vacant","private_vacant_over_2y","vacancy_rate","dvf_median_price_m2","dvf_sales_count","population","population_year","score_status","coverage","data_quality"]}|{"score":score,"score_status":status,"coverage":coverage,"family_scores":families})
-    return {"count":len(items),"items":items,"note":"Les notes sont publiées uniquement avec les six familles suffisamment documentées."}
+    if sort == "score":
+        items.sort(key=lambda item: (item["score"] is not None, item["score"] if item["score"] is not None else -1), reverse=True)
+        items=items[:min(max(limit,1),1000)]
+    return {"count":len(items),"items":items,"note":"Les notes sont recalculées à la lecture ; les données absentes ne sont jamais transformées en zéro."}
 
 @app.get("/api/cities/{insee_code}")
 def city_detail(insee_code: str, db: Session=Depends(get_db)):
@@ -59,7 +65,9 @@ def city_detail(insee_code: str, db: Session=Depends(get_db)):
 @app.get("/api/stats")
 def stats(db: Session=Depends(get_db)):
     count=lambda col: db.scalar(select(func.count(City.id)).where(col.is_not(None))) or 0
-    return {"cities":db.scalar(select(func.count(City.id))) or 0,"with_yield":count(City.gross_yield),"with_vacancy":count(City.vacancy_rate),"full_scores":count(City.score)}
+    all_cities=db.scalars(select(City)).all()
+    full_scores=sum(1 for city in all_cities if compute_score(city)[0] is not None)
+    return {"cities":len(all_cities),"with_yield":count(City.gross_yield),"with_vacancy":count(City.vacancy_rate),"full_scores":full_scores}
 
 @app.get("/")
 def index():
