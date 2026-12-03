@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from app.scoring import WEIGHTS, compute_score
+from app.scoring import WEIGHTS, compute_score, scoring_breakdown
 
 def midpoint_values():
     values={}
@@ -33,6 +33,16 @@ class ScoringTests(unittest.TestCase):
         city=SimpleNamespace(**midpoint_values())
         score,status,coverage,_=compute_score(city)
         self.assertEqual((score,status,coverage),(50.0,"complet",100.0))
+
+    def test_scoring_breakdown_exposes_bounds_and_missing_values(self):
+        values=midpoint_values()
+        values["tenant_household_growth"]=None
+        details=scoring_breakdown(SimpleNamespace(**values))
+        criterion=next(x for x in details["demande"]["criteria"] if x["field"]=="tenant_household_growth")
+        self.assertIsNone(criterion["score"])
+        self.assertEqual(criterion["weight"],7)
+        self.assertEqual(criterion["minimum"],-5)
+        self.assertEqual(details["demande"]["coverage"],72.0)
 
     def test_rent_is_not_double_counted_with_yield(self):
         values=midpoint_values()
