@@ -1,16 +1,16 @@
 """Scoring IMMO PULSE — rendement élevé, risque locatif modéré.
 
-Chaque sous-critère est ramené sur 0-100. Les critères absents sont exclus
-du calcul de leur famille, mais la famille doit couvrir au moins 50 % de
-son poids interne. Le score global n'est publié que si les six familles
-sont disponibles et si la couverture pondérée atteint 70 %.
+Le rendement brut reste le moteur principal. Le loyer au m² n'est pas noté
+une seconde fois car il entre déjà dans le calcul du rendement. Les critères
+de cohérence et de fiabilité sont distincts et ne sont notés que si leur
+source fournit réellement les données nécessaires.
 """
 WEIGHTS = {
     "rentabilite": (35, {
         "gross_yield": (18, "high", 3.0, 10.0),
         "price_m2": (5, "low", 500, 3000),
-        "rent_monthly_m2": (7, "high", 6, 16),
-        "dvf_sales_count": (5, "high", 5, 100),
+        "price_vs_department": (7, "low", -30, 30),
+        "rent_estimate_confidence": (5, "high", 0, 100),
     }),
     "demande": (25, {
         "population_growth_5y": (7, "high", -5, 8),
@@ -65,8 +65,7 @@ def compute_score(city):
         earned, present = 0.0, 0.0
         total = sum(item[0] for item in criteria.values())
         for field, (weight, direction, low, high) in criteria.items():
-            value = getattr(city, field, None)
-            score = _score(value, direction, low, high)
+            score = _score(getattr(city, field, None), direction, low, high)
             if score is not None:
                 earned += score * weight
                 present += weight
