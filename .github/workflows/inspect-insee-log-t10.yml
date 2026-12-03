@@ -24,13 +24,13 @@ jobs:
           python-version: "3.12"
       - name: Install XLSX reader
         run: python -m pip install --disable-pip-version-check openpyxl==3.1.5 requests==2.32.3
-      - name: Download and inspect compact official INSEE workbook
+      - name: Inspect official INSEE detailed housing tables
         run: |
           python - <<'PY'
           import zipfile, requests
           from openpyxl import load_workbook
 
-          url = "https://www.insee.fr/fr/statistiques/fichier/8997194/base_cc_logement_2023_xlsx.zip"
+          url = "https://www.insee.fr/fr/statistiques/fichier/8998387/TD_LOGEMENT_CARACT_PRINC_2023_xlsx.zip"
           path = "/tmp/insee_logement.zip"
           response = requests.get(url, stream=True, timeout=(20, 90))
           response.raise_for_status()
@@ -55,13 +55,22 @@ jobs:
 
           wb = load_workbook(workbook_path, read_only=True, data_only=True)
           print("Sheets:", wb.sheetnames)
-          for sheet_name in ("COM_2023", "COM_2017", "COM_2012"):
-              ws = wb[sheet_name]
+          for ws in wb.worksheets:
+              if ws.title.lower() in ("metadonnees", "métadonnées", "metadata"):
+                  print(f"\n--- METADATA {ws.title} ---")
+                  for row in ws.iter_rows(values_only=True):
+                      vals = [str(v) for v in row if v is not None]
+                      joined = " | ".join(vals)
+                      if any(k in joined.lower() for k in ("sto", "occup", "locat", "propri")):
+                          print(joined[:1000])
+                  continue
+              if not any(k in ws.title.lower() for k in ("com", "commune")):
+                  continue
+              print(f"\n--- SHEET {ws.title} ({ws.max_row} rows x {ws.max_column} cols) ---")
               headers = [str(v or "").strip() for v in next(ws.iter_rows(min_row=1, max_row=1, values_only=True))]
-              print(f"\n--- {sheet_name}: ALL {len(headers)} COLUMNS ---")
               for i, header in enumerate(headers):
                   print(f"{i}: {header}")
-              relevant = [i for i, h in enumerate(headers) if any(k in h.lower() for k in ("locat", "propri", "occup", "logé", "gratuit"))]
+              relevant = [i for i, h in enumerate(headers) if any(k in h.lower() for k in ("locat", "propri", "occup", "sto"))]
               print("RELEVANT INDEXES:", relevant)
               for row in ws.iter_rows(min_row=2, values_only=True):
                   code = str(row[0] or "").zfill(5)
