@@ -110,7 +110,7 @@ def fetch_insee_log_t10(cache_path=None, session=None):
             FROM read_parquet(?)
             WHERE GEO_OBJECT = 'COM'
               AND ((ID_TAB = 'LOG_T10' AND TAB_MEASURE = ?)
-                OR (ID_TAB = 'LOG_T9' AND TAB_MEASURE = 'DWELLINGS_OCS_DW_MAIN'))
+                OR (ID_TAB = 'LOG_T2' AND TAB_MEASURE = 'DWELLINGS_OCS_DW_MAIN'))
               AND TIME_PERIOD IN ('2012', '2017', '2023')
         """
         rows = connection.execute(query, [str(path), TENANT_MEASURE]).fetchall()
@@ -122,16 +122,26 @@ def fetch_insee_log_t10(cache_path=None, session=None):
         record = (geo, label, period, value, obs_status, conf_status)
         if table_id == "LOG_T10" and measure == TENANT_MEASURE:
             tenant_rows.append(record)
-        elif table_id == "LOG_T9" and measure == "DWELLINGS_OCS_DW_MAIN":
+        elif table_id == "LOG_T2" and measure == "DWELLINGS_OCS_DW_MAIN":
             residence_rows.append(record)
     result = normalize_insee_log_t10(tenant_rows)
     for code, values in normalize_insee_primary_residences(residence_rows).items():
         result.setdefault(code, {}).update(values)
-    return result
+    return add_demand_supply_pressure(result)
+
+
+def add_demand_supply_pressure(city_rows):
+    """Compare rental-household growth with growth in all main residences (pp)."""
+    for values in city_rows.values():
+        tenant_growth = values.get("tenant_household_growth")
+        housing_growth = values.get("household_growth")
+        if tenant_growth is not None and housing_growth is not None:
+            values["demand_supply_pressure"] = tenant_growth - housing_growth
+    return city_rows
 
 
 def normalize_insee_primary_residences(rows):
-    """Extract total main residences from official LOG T9."""
+    """Extract total main residences from official LOG T2 category totals."""
     periods_by_code = {}
     for geo, label, period, raw_value, obs_status, conf_status in rows:
         code = str(geo or "").strip()
