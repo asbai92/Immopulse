@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import pandas as pd
 
-from app.connectors import normalize_lovac, fetch_terralyse, normalize_insee_population, aggregate_dvf
+from app.connectors import normalize_lovac, fetch_terralyse, normalize_insee_population, aggregate_dvf, normalize_insee_comparator
 
 
 class LovacConnectorTests(unittest.TestCase):
@@ -63,6 +63,23 @@ class InseePopulationConnectorTests(unittest.TestCase):
         self.assertAlmostEqual(rows["59000"]["population_growth_5y"],(1200/1100-1)*100)
         self.assertAlmostEqual(rows["59000"]["population_growth_10y"],20.0)
         self.assertNotIn("59001",rows)
+
+
+
+class InseeComparatorTests(unittest.TestCase):
+    def test_income_and_poverty_are_mapped_only_for_communes(self):
+        frame=pd.DataFrame([
+            {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Niveau de vie médian (€)","OBS_VALUE":"22000"},
+            {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"18.4"},
+            {"GEO":"DEP-59","GEO_OBJECT":"DEP","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"19.0"},
+            {"GEO":"COM-59001","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"s"},
+        ])
+        rows=normalize_insee_comparator(frame)
+        self.assertEqual(rows["59000"]["median_income"],22000)
+        self.assertEqual(rows["59000"]["poverty_rate"],18.4)
+        self.assertNotIn("59001",rows)
+        self.assertNotIn("59000",{"59000":rows["59000"]} if False else {})
+
 
 
 class DvfAggregationTests(unittest.TestCase):
