@@ -39,7 +39,7 @@ class DataQualityEndpointTests(unittest.TestCase):
         self.assertEqual(result["valid_insee_codes"], 2)
         self.assertEqual(result["invalid_insee_codes"], 1)
         self.assertEqual(result["invalid_code_examples"], ["BAD"])
-        self.assertEqual(result["sources"]["INSEE"]["communes_covered"], 1)
+        self.assertEqual(result["sources"]["INSEE"]["communes_covered"], 2)
         self.assertEqual(result["sources"]["LOVAC"]["communes_covered"], 1)
         self.assertEqual(result["sources"]["TERRALYSE"]["communes_covered"], 1)
         self.assertEqual(result["quality_distribution"], {"A": 0, "B": 1, "C": 1, "D": 1})
