@@ -45,15 +45,20 @@ def fetch_lovac():
 def normalize_lovac(records):
     out={}
     for r in records:
-        code=_find(r,["CODGEO_26","CODGEO","code_insee"])
+        code=_find(r,["CODGEO_26"])
         if code is None: continue
-        code=str(code).strip().replace(".0","")
-        if not code or code.lower()=="nan": continue
-        name=_find(r,["LIBGEO_26","LIBGEO","libelle_commune"]) or code
-        vacant=_int(_find(r,["pp_vacant_26","pp_vacant"]))
-        vacant2=_int(_find(r,["pp_vacant_plus_2ans_26","pp_vacant_plus_2ans"]))
-        stock=_int(_find(r,["ff_pp_total_25","ff_pp_total","pp_total_26"]))
-        out[code]={"insee_code":code,"name":str(name).strip(),"private_vacant":vacant,"private_vacant_over_2y":vacant2,"private_stock":stock,"vacancy_rate":100*vacant/stock if vacant is not None and stock else None}
+        code=str(code).strip()
+        if not code or code.lower() in {"nan","none"}: continue
+        name=_find(r,["LIBGEO_26"]) or code
+        vacant=_int(_find(r,["pp_vacant_26"]))
+        vacant2=_int(_find(r,["pp_vacant_plus_2ans_26"]))
+        stock=_int(_find(r,["ff_pp_total_25"]))
+        out[code]={"insee_code":code,"name":str(name).strip(),
+            "department":str(_find(r,["LIB_DEP"]) or _find(r,["DEP"]) or "") or None,
+            "region":str(_find(r,["LIB_REG"]) or "") or None,
+            "private_vacant":vacant,"private_vacant_over_2y":vacant2,"private_stock":stock,
+            "vacancy_rate":100*vacant/stock if vacant is not None and stock and stock>0 else None,
+            "long_term_vacancy_rate":100*vacant2/stock if vacant2 is not None and stock and stock>0 else None}
     return out
 
 def _resources(api):
@@ -88,23 +93,34 @@ def _column(df,needles):
     return None
 
 def fetch_terralyse():
-    df,res=_download_frame(TERRALYSE_DATASET_API,("commune","national","france"))
-    codecol=_column(df,["codgeo","codeinsee","insee"])
-    namecol=_column(df,["libgeo","commune","nomcommune"])
-    pricecol=_column(df,["prixmedianm2","prixm2","prixachatm2","prixm2appartement"])
-    rentcol=_column(df,["loyerm2","loyerannonce","loyermensuelm2"])
-    yieldcol=_column(df,["rendementbrut","rendementlocatif"])
-    if not codecol: raise RuntimeError("Terralyse : code INSEE non reconnu.")
+    df,res=_download_frame(TERRALYSE_DATASET_API,("commune","france","national"))
+    required={"code":"code_insee","name":"commune","department":"code_departement",
+        "department_name":"departement","region":"region","rent":"loyer_appartement_m2_mois_2025",
+        "rent_observations":"observations_loyer_appartement","rent_precision":"precision_loyer_appartement",
+        "rent_reliable":"loyer_appartement_fiable","price":"prix_m2_appartement_2025",
+        "yield":"rendement_brut_appartement_pct"}
+    missing=[col for col in required.values() if col not in df.columns]
+    if missing: raise RuntimeError("Terralyse : colonnes attendues absentes : "+", ".join(missing))
     rows={}
     for _,row in df.iterrows():
-        code=str(row[codecol]).strip().replace(".0","")
-        if not code or code.lower()=="nan": continue
-        price=_num(row[pricecol]) if pricecol else None
-        rent=_num(row[rentcol]) if rentcol else None
-        gross=_num(row[yieldcol]) if yieldcol else None
-        if gross is not None and 0<gross<1: gross*=100
-        if gross is None and price and rent: gross=rent*12/price*100
-        rows[code]={"insee_code":code,"name":str(row[namecol]).strip() if namecol and pd.notna(row[namecol]) else code,"price_m2":price,"rent_monthly_m2":rent,"gross_yield":gross}
+        code=str(row[required["code"]]).strip()
+        if not code or code.lower() in {"nan","null"}: continue
+        price=_num(row[required["price"]]); rent=_num(row[required["rent"]]); gross=_num(row[required["yield"]])
+        precision=str(row[required["rent_precision"]]).strip().lower()
+        reliable=str(row[required["rent_reliable"]]).strip().lower() in {"oui","true","1"}
+        confidence=100.0 if reliable else (60.0 if precision=="commune" else 35.0 if precision=="maille" else None)
+        rows[code]={"insee_code":code,"name":str(row[required["name"]]).strip(),
+            "department":str(row[required["department_name"]]).strip(),
+            "region":str(row[required["region"]]).strip(),"price_m2":price,
+            "rent_monthly_m2":rent,"gross_yield":gross,"rent_estimate_confidence":confidence}
+    department_prices={}
+    for values in rows.values():
+        dep=values.get("department"); price=values.get("price_m2")
+        if dep and price is not None: department_prices.setdefault(dep,[]).append(price)
+    department_medians={dep:float(pd.Series(prices).median()) for dep,prices in department_prices.items()}
+    for values in rows.values():
+        median=department_medians.get(values.get("department")); price=values.get("price_m2")
+        if price is not None and median: values["price_vs_department"]=(price/median-1)*100
     return rows,res.get("title","Ressource Terralyse")
 
 def fetch_insee_population():
