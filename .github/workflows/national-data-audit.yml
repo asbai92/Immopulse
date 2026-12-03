@@ -19,6 +19,7 @@ on:
           - dvf
           - insee
           - all
+          - remaining
 
 permissions:
   contents: read
