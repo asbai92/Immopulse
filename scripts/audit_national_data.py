@@ -118,7 +118,14 @@ def main():
             print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         except Exception as exc:
             failures.append({"source": source, "error": str(exc)})
-            report["sources"][source] = {"status": "error", "error": str(exc)}
+            # Preserve measured counts and coverage details even when a threshold fails.
+            partial = locals().get("result")
+            if isinstance(partial, dict):
+                partial["status"] = "error"
+                partial["error"] = str(exc)
+                report["sources"][source] = partial
+            else:
+                report["sources"][source] = {"status": "error", "error": str(exc)}
             print(f"ECHEC {source}: {exc}", flush=True)
             if selected != "all":
                 break
