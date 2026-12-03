@@ -1,0 +1,135 @@
+import io, os, re, time, zipfile
+import requests
+import pandas as pd
+
+SESSION=requests.Session()
+SESSION.headers.update({"User-Agent":"IMMO-PULSE-private-research/0.4"})
+TIMEOUT=90
+LOVAC_RESOURCE="2e0417b4-902d-4c60-90e7-bf5df148cb87"
+TERRALYSE_DATASET_API="https://www.data.gouv.fr/api/1/datasets/loyers-prix-et-rendement-locatif-brut-par-commune-millesime-2026/"
+DVF_DATASET_API="https://www.data.gouv.fr/api/1/datasets/demandes-de-valeurs-foncieres/"
+
+def _num(v):
+    if v is None or pd.isna(v): return None
+    s=str(v).strip().replace(",",".").replace(" ","")
+    if s.lower() in {"","s","nd","na","nan","null","-"}: return None
+    try: return float(s)
+    except ValueError: return None
+
+def _int(v):
+    n=_num(v)
+    return int(n) if n is not None else None
+
+def _find(row,candidates):
+    lower={str(k).lower():k for k in row.keys()}
+    for c in candidates:
+        if c.lower() in lower: return row[lower[c.lower()]]
+    for key in row.keys():
+        if any(c.lower() in str(key).lower() for c in candidates): return row[key]
+    return None
+
+def fetch_lovac():
+    url=f"https://tabular-api.data.gouv.fr/api/resources/{LOVAC_RESOURCE}/data/"
+    page,records=1,[]
+    while True:
+        r=SESSION.get(url,params={"page":page,"page_size":200},timeout=TIMEOUT); r.raise_for_status()
+        p=r.json(); rows=p.get("data") or p.get("results") or []
+        if not rows: break
+        records.extend(rows)
+        if not (p.get("links") or {}).get("next") and len(rows)<200: break
+        page+=1
+        if page>1000: raise RuntimeError("Pagination LOVAC anormalement longue.")
+        time.sleep(.05)
+    return records
+
+def normalize_lovac(records):
+    out={}
+    for r in records:
+        code=_find(r,["CODGEO_26","CODGEO","code_insee"])
+        if code is None: continue
+        code=str(code).strip().replace(".0","")
+        if not code or code.lower()=="nan": continue
+        name=_find(r,["LIBGEO_26","LIBGEO","libelle_commune"]) or code
+        vacant=_int(_find(r,["pp_vacant_26","pp_vacant"]))
+        vacant2=_int(_find(r,["pp_vacant_plus_2ans_26","pp_vacant_plus_2ans"]))
+        stock=_int(_find(r,["ff_pp_total_25","ff_pp_total","pp_total_26"]))
+        out[code]={"insee_code":code,"name":str(name).strip(),"private_vacant":vacant,"private_vacant_over_2y":vacant2,"private_stock":stock,"vacancy_rate":100*vacant/stock if vacant is not None and stock else None}
+    return out
+
+def _resources(api):
+    r=SESSION.get(api,timeout=TIMEOUT); r.raise_for_status()
+    return r.json().get("resources",[])
+
+def _download_frame(api,prefer=("commune","france")):
+    candidates=[]
+    for r in _resources(api):
+        title=(r.get("title") or "").lower(); url=r.get("url") or ""; fmt=(r.get("format") or "").lower()
+        if url and any(x in (fmt+" "+url.lower()) for x in ["csv","xlsx","xls"]): candidates.append(r)
+    if not candidates: raise RuntimeError("Aucune ressource tabulaire trouvée.")
+    candidates.sort(key=lambda r:sum(x in (r.get("title") or "").lower() for x in prefer),reverse=True)
+    res=candidates[0]; resp=SESSION.get(res["url"],timeout=TIMEOUT); resp.raise_for_status()
+    raw=resp.content; url=res["url"].lower(); fmt=(res.get("format") or "").lower()
+    if url.endswith(".xlsx") or "xlsx" in fmt: df=pd.read_excel(io.BytesIO(raw),dtype=str)
+    else:
+        try: df=pd.read_csv(io.BytesIO(raw),sep=None,engine="python",dtype=str,low_memory=False)
+        except Exception: df=pd.read_csv(io.BytesIO(raw),sep=";",dtype=str,low_memory=False)
+    return df,res
+
+def _column(df,needles):
+    for col in df.columns:
+        norm=re.sub(r"[^a-z0-9]+","",str(col).lower())
+        if any(re.sub(r"[^a-z0-9]+","",n.lower()) in norm for n in needles): return col
+    return None
+
+def fetch_terralyse():
+    df,res=_download_frame(TERRALYSE_DATASET_API,("commune","national","france"))
+    codecol=_column(df,["codgeo","codeinsee","insee"])
+    namecol=_column(df,["libgeo","commune","nomcommune"])
+    pricecol=_column(df,["prixmedianm2","prixm2","prixachatm2","prixm2appartement"])
+    rentcol=_column(df,["loyerm2","loyerannonce","loyermensuelm2"])
+    yieldcol=_column(df,["rendementbrut","rendementlocatif"])
+    if not codecol: raise RuntimeError("Terralyse : code INSEE non reconnu.")
+    rows={}
+    for _,row in df.iterrows():
+        code=str(row[codecol]).strip().replace(".0","")
+        if not code or code.lower()=="nan": continue
+        price=_num(row[pricecol]) if pricecol else None
+        rent=_num(row[rentcol]) if rentcol else None
+        gross=_num(row[yieldcol]) if yieldcol else None
+        if gross is not None and 0<gross<1: gross*=100
+        if gross is None and price and rent: gross=rent*12/price*100
+        rows[code]={"insee_code":code,"name":str(row[namecol]).strip() if namecol and pd.notna(row[namecol]) else code,"price_m2":price,"rent_monthly_m2":rent,"gross_yield":gross}
+    return rows,res.get("title","Ressource Terralyse")
+
+def fetch_insee_population():
+    dataset=os.getenv("INSEE_DATASET_ID","DS_RP_POPULATION_PRINC").strip()
+    r=SESSION.get(f"https://api.insee.fr/melodi/data/{dataset}",params={"GEO":"COM"},headers={"Accept":"application/json"},timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json(),dataset
+
+def fetch_dvf():
+    resources=_resources(DVF_DATASET_API); candidates=[]
+    for r in resources:
+        title=(r.get("title") or "").lower(); url=r.get("url") or ""
+        if url and ("2026" in title or "2025" in title) and (".zip" in url.lower() or "zip" in (r.get("mime") or "").lower()): candidates.append(r)
+    if not candidates: raise RuntimeError("Aucun fichier DVF récent trouvé.")
+    candidates.sort(key=lambda r:("2026" in (r.get("title") or ""), "premier semestre" in (r.get("title") or "").lower()),reverse=True)
+    res=candidates[0]; r=SESSION.get(res["url"],timeout=180); r.raise_for_status()
+    z=zipfile.ZipFile(io.BytesIO(r.content)); names=[n for n in z.namelist() if n.lower().endswith((".txt",".csv"))]
+    if not names: raise RuntimeError("Archive DVF sans fichier TXT/CSV.")
+    with z.open(names[0]) as f: df=pd.read_csv(f,sep="|",dtype=str,low_memory=False,encoding="utf-8",on_bad_lines="skip")
+    return df,res.get("title","DVF")
+
+def aggregate_dvf(df):
+    dep=_column(df,["code departement","code_departement"]); com=_column(df,["code commune","code_commune"])
+    val=_column(df,["valeur fonciere","valeur_fonciere"]); typ=_column(df,["type local","type_local"])
+    surf=_column(df,["surface reelle bati","surface_reelle_bati"])
+    if not all([dep,com,val,typ,surf]): raise RuntimeError("Schéma DVF inattendu.")
+    x=df[[dep,com,val,typ,surf]].copy(); x.columns=["dep","com","value","type","surface"]
+    x["value"]=pd.to_numeric(x["value"].str.replace(",",".",regex=False),errors="coerce")
+    x["surface"]=pd.to_numeric(x["surface"].str.replace(",",".",regex=False),errors="coerce")
+    x=x[(x["type"].astype(str).str.strip()=="Appartement")&(x["value"]>10000)&(x["surface"]>=9)&(x["surface"]<=300)]
+    x["code"]=x["dep"].astype(str).str.zfill(2)+x["com"].astype(str).str.zfill(3)
+    x["price_m2"]=x["value"]/x["surface"]; x=x[(x["price_m2"]>200)&(x["price_m2"]<30000)]
+    grouped=x.groupby("code")["price_m2"].agg(["median","count"]).reset_index()
+    return {r["code"]:{"dvf_median_price_m2":float(r["median"]),"dvf_sales_count":int(r["count"])} for _,r in grouped.iterrows()}
