@@ -1,4 +1,4 @@
-# IMMO PULSE — V0.5
+# IMMO PULSE — V0.6
 
 Outil privé d'analyse des marchés locatifs français. Profil de notation : rendement élevé avec tolérance au risque modérée.
 
@@ -16,15 +16,18 @@ Le port est publié sur `127.0.0.1` uniquement. La base SQLite persiste dans un 
 - `GET /api/stats` — compteurs de couverture.
 - `GET /api/sources` — dernière exécution de chaque source.
 - `POST /api/sync/all` — lance les synchronisations.
-- `GET /api/cities?sort=gross_yield&limit=1000` — classement brut.
+- `GET /api/cities?sort=gross_yield&limit=1000` — classement filtrable.
+- `GET /api/cities?sort=score&limit=1000` — classement selon les scores recalculés à la lecture, sans dépendre d'une valeur persistée obsolète.
 - `GET /api/cities/{code_insee}` — fiche commune et détail des familles.
 
-## Scoring V0.5
+## Scoring V0.6
 Pondérations : rendement 35 %, demande 25 %, vacance/concurrence 20 %, économie 10 %, démographie 5 %, attractivité 5 %. Les sous-critères sont normalisés sur 100 puis agrégés. Dans la famille rentabilité, le loyer au m² n'est pas ajouté une deuxième fois au rendement brut : le modèle réserve des critères distincts à l'écart de prix par rapport au département et à la confiance de l'estimation locative. Ces deux indicateurs restent non renseignés tant que des sources vérifiables ne les alimentent pas. Les critères absents ne sont jamais transformés en zéro. Une note globale n'est affichée que si les six familles sont présentes et si la couverture pondérée atteint 70 %. Si demande < 40/100 ou vacance < 35/100, le score total est plafonné à 69/100.
 
-Les bornes de normalisation sont des paramètres initiaux à calibrer sur données observées et tests historiques. Le score n'est pas une promesse de rendement et ne remplace pas l'analyse d'un bien.
+Les scores sont recalculés à la lecture dans l'API, y compris pour le tri par score et le compteur de scores complets : le classement ne dépend donc pas d'un score stocké avant la dernière synchronisation. Les bornes de normalisation sont des paramètres initiaux à calibrer sur données observées et tests historiques. Le score n'est pas une promesse de rendement et ne remplace pas l'analyse d'un bien.
 
 ## Connecteurs et limites
+
+La base INSEE « Dossier complet » fournit environ 700 indicateurs communaux et supracommunaux et est désormais proposée en Parquet (environ 325 Mo) ou CSV. Elle constitue la piste privilégiée pour une ingestion statistique fiable à grande échelle. L'import INSEE actuel via Melodi reste volontairement en statut `validation_required` tant que les dimensions, périodes et variables ne sont pas validées : aucune donnée démographique n'est inventée ou attribuée par approximation.
 - LOVAC : données agrégées de vacance du parc privé, avec secret statistique. Les valeurs masquées restent nulles.
 - Terralyse : loyers, prix et rendements communaux issus de données publiées. Le choix de ressource et le mapping des colonnes doivent être confirmés sur le fichier réellement téléchargé.
 - DVF : tentative de découverte et agrégation de fichiers officiels. Les mutations multi-lots et cas particuliers exigent encore une validation métier ; les chiffres DVF restent exploratoires.
