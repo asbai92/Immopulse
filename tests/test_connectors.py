@@ -78,7 +78,6 @@ class InseeComparatorTests(unittest.TestCase):
         self.assertEqual(rows["59000"]["median_income"],22000)
         self.assertEqual(rows["59000"]["poverty_rate"],18.4)
         self.assertNotIn("59001",rows)
-        self.assertNotIn("59000",{"59000":rows["59000"]} if False else {})
 
 
 
