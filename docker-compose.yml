@@ -1,0 +1,19 @@
+services:
+  immopulse:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: immopulse
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:////data/immopulse.db
+      - SYNC_ON_START=${SYNC_ON_START:-false}
+      - SYNC_INTERVAL_HOURS=${SYNC_INTERVAL_HOURS:-168}
+      - INSEE_DATASET_ID=${INSEE_DATASET_ID:-DS_RP_POPULATION_PRINC}
+      - DVF_DATASET_ID=${DVF_DATASET_ID:-demandes-de-valeurs-foncieres}
+    volumes:
+      - immopulse_data:/data
+    restart: unless-stopped
+volumes:
+  immopulse_data:
