@@ -23,7 +23,7 @@ def _int(v):
 
 def _valid_commune_code(value):
     code=str(value or "").strip().upper()
-    return code if re.fullmatch(r"(?:\\d{5}|2[AB]\\d{3})",code) else None
+    return code if re.fullmatch(r"(?:\d{5}|2[AB]\d{3})",code) else None
 
 def _find(row,candidates):
     lower={str(k).lower():k for k in row.keys()}
