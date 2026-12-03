@@ -16,7 +16,7 @@ WEIGHTS = {
         "population_growth_5y": (7, "high", -5, 8),
         "tenant_household_share": (5, "high", 20, 70),
         "tenant_household_growth": (7, "high", -5, 8),
-        "demand_supply_pressure": (6, "high", 0.5, 3),
+        "demand_supply_pressure": (6, "high", -5, 5),
     }),
     "vacance": (20, {
         "vacancy_rate": (7, "low", 3, 18),
