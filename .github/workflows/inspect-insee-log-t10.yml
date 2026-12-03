@@ -16,65 +16,53 @@ concurrency:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install XLSX reader
-        run: python -m pip install --disable-pip-version-check openpyxl==3.1.5 requests==2.32.3
-      - name: Inspect official INSEE detailed housing tables
+      - name: Install Parquet query engine
+        run: python -m pip install --disable-pip-version-check duckdb==1.4.3
+      - name: Query official INSEE base dossier complet
         run: |
           python - <<'PY'
-          import zipfile, requests
-          from openpyxl import load_workbook
+          import duckdb
 
-          url = "https://www.insee.fr/fr/statistiques/fichier/8998387/TD_LOGEMENT_CARACT_PRINC_2023_xlsx.zip"
-          path = "/tmp/insee_logement.zip"
-          response = requests.get(url, stream=True, timeout=(20, 90))
-          response.raise_for_status()
-          total = 0
-          with open(path, "wb") as target:
-              for chunk in response.iter_content(chunk_size=1024 * 1024):
-                  if chunk:
-                      target.write(chunk)
-                      total += len(chunk)
-          print(f"Downloaded {total:,} bytes")
-          with zipfile.ZipFile(path) as archive:
-              files = [n for n in archive.namelist() if n.lower().endswith(".xlsx")]
-              if not files:
-                  raise SystemExit("No XLSX workbook found in official archive")
-              workbook_path = "/tmp/insee_logement.xlsx"
-              with archive.open(files[0]) as src, open(workbook_path, "wb") as dst:
-                  while True:
-                      chunk = src.read(1024 * 1024)
-                      if not chunk:
-                          break
-                      dst.write(chunk)
+          url = "https://www.insee.fr/fr/statistiques/fichier/5359146/dossier_complet.parquet"
+          con = duckdb.connect()
+          con.execute("INSTALL httpfs")
+          con.execute("LOAD httpfs")
+          con.execute("SET enable_progress_bar = false")
 
-          wb = load_workbook(workbook_path, read_only=True, data_only=True)
-          print("Sheets:", wb.sheetnames)
-          for ws in wb.worksheets:
-              if ws.title.lower() in ("metadonnees", "métadonnées", "metadata"):
-                  print(f"\n--- METADATA {ws.title} ---")
-                  for row in ws.iter_rows(values_only=True):
-                      vals = [str(v) for v in row if v is not None]
-                      joined = " | ".join(vals)
-                      if any(k in joined.lower() for k in ("sto", "occup", "locat", "propri")):
-                          print(joined[:1000])
-                  continue
-              if not any(k in ws.title.lower() for k in ("com", "commune")):
-                  continue
-              print(f"\n--- SHEET {ws.title} ({ws.max_row} rows x {ws.max_column} cols) ---")
-              headers = [str(v or "").strip() for v in next(ws.iter_rows(min_row=1, max_row=1, values_only=True))]
-              for i, header in enumerate(headers):
-                  print(f"{i}: {header}")
-              relevant = [i for i, h in enumerate(headers) if any(k in h.lower() for k in ("locat", "propri", "occup", "sto"))]
-              print("RELEVANT INDEXES:", relevant)
-              for row in ws.iter_rows(min_row=2, values_only=True):
-                  code = str(row[0] or "").zfill(5)
-                  if code in ("59350", "59360", "75056"):
-                      print("SAMPLE", code, str(row[1]), " | ".join(f"{headers[i]}={row[i]}" for i in relevant))
+          print("SCHEMA")
+          print(con.execute(f"DESCRIBE SELECT * FROM read_parquet('{url}')").fetchdf().to_string(index=False))
+
+          print("\nTABLES NAMED LOG T10")
+          tables = con.execute(f"""
+              SELECT DISTINCT ID_TAB, ID_TAB_LABEL
+              FROM read_parquet('{url}')
+              WHERE lower(CAST(ID_TAB_LABEL AS VARCHAR)) LIKE '%statut d''occupation%'
+                 OR CAST(ID_TAB AS VARCHAR) LIKE '%LOG_T10%'
+              ORDER BY ID_TAB
+          """).fetchdf()
+          print(tables.to_string(index=False))
+
+          print("\nCOMMUNE TENURE ROWS")
+          rows = con.execute(f"""
+              SELECT GEO_OBJECT, GEO, GEO_LABEL, TIME_PERIOD, ID_TAB,
+                     ID_TAB_LABEL, TAB_MEASURE, TAB_MEASURE_LABEL,
+                     OBS_VALUE, OBS_STATUS, UNIT_MEASURE, CONF_STATUS
+              FROM read_parquet('{url}')
+              WHERE GEO_OBJECT = 'COM'
+                AND TIME_PERIOD IN ('2012', '2017', '2023')
+                AND (
+                    CAST(ID_TAB AS VARCHAR) = 'LOG_T10'
+                    OR lower(CAST(ID_TAB_LABEL AS VARCHAR)) LIKE '%statut d''occupation%'
+                )
+                AND (GEO IN ('59350','59360','75056') OR GEO_LABEL IN ('Lille','Loos','Paris'))
+              ORDER BY GEO, ID_TAB, TIME_PERIOD, TAB_MEASURE
+          """).fetchdf()
+          print(rows.to_string(index=False))
           print("\nInspection only: no production mapping has been activated.")
           PY
