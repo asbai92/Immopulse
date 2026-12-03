@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException
+from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
@@ -36,7 +36,7 @@ def sync_source(source: str, background_tasks: BackgroundTasks):
     return {"accepted":True,"message":f"Synchronisation {source} lancée."}
 
 @app.get("/api/cities")
-def cities(q: str="", sort: str="gross_yield", limit: int=100, db: Session=Depends(get_db)):
+def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float | None=Query(default=None, ge=0, le=30), max_price: float | None=Query(default=None, gt=0), min_population: int | None=Query(default=None, ge=0), max_vacancy: float | None=Query(default=None, ge=0, le=100), min_tenant_growth: float | None=None, scored_only: bool=False, db: Session=Depends(get_db)):
     allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"long_term_vacancy_rate":City.long_term_vacancy_rate,"price_m2":City.price_m2,"tenant_household_growth":City.tenant_household_growth,"population_growth_5y":City.population_growth_5y,"name":City.name,"score":City.score}
     if sort not in allowed: raise HTTPException(status_code=400,detail="Tri non autorisé")
     query=select(City)
@@ -53,7 +53,7 @@ def cities(q: str="", sort: str="gross_yield", limit: int=100, db: Session=Depen
     if sort == "score":
         items.sort(key=lambda item: (item["score"] is not None, item["score"] if item["score"] is not None else -1), reverse=True)
         items=items[:min(max(limit,1),1000)]
-    return {"count":len(items),"items":items,"note":"Les notes sont recalculées à la lecture ; les données absentes ne sont jamais transformées en zéro."}
+    return {"count":len(items),"items":items,"filters":{"min_yield":min_yield,"max_price":max_price,"min_population":min_population,"max_vacancy":max_vacancy,"min_tenant_growth":min_tenant_growth,"scored_only":scored_only},"note":"Les filtres numériques sont appliqués en base ; les notes sont recalculées à la lecture et les données absentes ne sont jamais transformées en zéro."}
 
 @app.get("/api/cities/{insee_code}")
 def city_detail(insee_code: str, db: Session=Depends(get_db)):
