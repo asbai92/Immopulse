@@ -110,10 +110,15 @@ class InseePopulationConnectorTests(unittest.TestCase):
         payload={"observations":[
             obs("59000","2012",1000),obs("59000","2017",1100),obs("59000","2023",1200),
             obs("59000","2023",600,age="Y0T19"),
-            obs("59001","2023",None)
+            obs("59001","2023",None),
+            obs("2A004","2012",1000),obs("2A004","2017",1100),obs("2A004","2023",1200),
+            obs("2B033","2023",800)
         ]}
         rows=normalize_insee_population(payload)
         self.assertEqual(rows["59000"]["population"],1200)
+        self.assertEqual(rows["2A004"]["population"],1200)
+        self.assertEqual(rows["2B033"]["population"],800)
+        self.assertAlmostEqual(rows["2A004"]["population_growth_5y"],(1200/1100-1)*100)
         self.assertEqual(rows["59000"]["population_year"],"2023")
         self.assertAlmostEqual(rows["59000"]["population_growth_5y"],(1200/1100-1)*100)
         self.assertAlmostEqual(rows["59000"]["population_growth_10y"],20.0)
