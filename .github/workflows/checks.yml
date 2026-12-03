@@ -1,0 +1,21 @@
+name: IMMO PULSE checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run scoring regression tests
+        working-directory: backend
+        run: python -m unittest discover -s ../tests -v
+      - name: Build Docker image
+        run: docker build -f backend/Dockerfile -t immopulse:ci .
