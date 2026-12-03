@@ -27,7 +27,7 @@ jobs:
       - name: Download and inspect compact official INSEE workbook
         run: |
           python - <<'PY'
-          import os, zipfile, requests
+          import zipfile, requests
           from openpyxl import load_workbook
 
           url = "https://www.insee.fr/fr/statistiques/fichier/8997194/base_cc_logement_2023_xlsx.zip"
@@ -49,15 +49,23 @@ jobs:
               with archive.open(files[0]) as src, open(workbook_path, "wb") as dst:
                   while True:
                       chunk = src.read(1024 * 1024)
-                      if not chunk: break
+                      if not chunk:
+                          break
                       dst.write(chunk)
 
           wb = load_workbook(workbook_path, read_only=True, data_only=True)
           print("Sheets:", wb.sheetnames)
-          for ws in wb.worksheets:
-              print(f"\n--- SHEET {ws.title} ({ws.max_row} rows x {ws.max_column} cols) ---")
-              for row in ws.iter_rows(min_row=1, max_row=min(ws.max_row or 10, 8), values_only=True):
-                  vals = [str(v)[:180] if v is not None else "" for v in row[:24]]
-                  print(" | ".join(vals))
+          for sheet_name in ("COM_2023", "COM_2017", "COM_2012"):
+              ws = wb[sheet_name]
+              headers = [str(v or "").strip() for v in next(ws.iter_rows(min_row=1, max_row=1, values_only=True))]
+              print(f"\n--- {sheet_name}: ALL {len(headers)} COLUMNS ---")
+              for i, header in enumerate(headers):
+                  print(f"{i}: {header}")
+              relevant = [i for i, h in enumerate(headers) if any(k in h.lower() for k in ("locat", "propri", "occup", "logé", "gratuit"))]
+              print("RELEVANT INDEXES:", relevant)
+              for row in ws.iter_rows(min_row=2, values_only=True):
+                  code = str(row[0] or "").zfill(5)
+                  if code in ("59350", "59360", "75056"):
+                      print("SAMPLE", code, str(row[1]), " | ".join(f"{headers[i]}={row[i]}" for i in relevant))
           print("\nInspection only: no production mapping has been activated.")
           PY
