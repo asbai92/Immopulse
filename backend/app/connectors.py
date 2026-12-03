@@ -226,8 +226,10 @@ def fetch_insee_population():
         payload=r.json()
         batch=payload.get("observations",[]) if isinstance(payload,dict) else []
         observations.extend(batch)
-        if payload.get("totalCount") is not None and len(batch)<int(payload["totalCount"]):
-            raise RuntimeError(f"INSEE Melodi {year}: réponse incomplète ({len(batch)}/{payload['totalCount']}).")
+        if not batch:
+            raise RuntimeError(f"INSEE Melodi {year}: aucune observation reçue.")
+        if payload.get("totalCount") is not None and len(batch)!=int(payload["totalCount"]):
+            raise RuntimeError(f"INSEE Melodi {year}: réponse incomplète ou incohérente ({len(batch)}/{payload['totalCount']}).")
     return {"observations":observations},dataset
 
 
@@ -305,7 +307,7 @@ def fetch_dvf():
     res=candidates[0]; r=SESSION.get(res["url"],timeout=180); r.raise_for_status()
     z=zipfile.ZipFile(io.BytesIO(r.content)); names=[n for n in z.namelist() if n.lower().endswith((".txt",".csv"))]
     if not names: raise RuntimeError("Archive DVF sans fichier TXT/CSV.")
-    with z.open(names[0]) as f: df=pd.read_csv(f,sep="|",dtype=str,low_memory=False,encoding="utf-8",on_bad_lines="skip")
+    with z.open(names[0]) as f: df=pd.read_csv(f,sep="|",dtype=str,low_memory=False,encoding="utf-8",on_bad_lines="error")
     return df,res.get("title","DVF")
 
 def aggregate_dvf(df):
