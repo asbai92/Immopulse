@@ -30,17 +30,46 @@ def _find(row,candidates):
     return None
 
 def fetch_lovac():
+    """Fetch every LOVAC page and verify the API's advertised row count."""
     url=f"https://tabular-api.data.gouv.fr/api/resources/{LOVAC_RESOURCE}/data/"
-    page,records=1,[]
+    page,records,expected_total=1,[],None
+    seen_pages=set()
     while True:
-        r=SESSION.get(url,params={"page":page,"page_size":200},timeout=TIMEOUT); r.raise_for_status()
-        p=r.json(); rows=p.get("data") or p.get("results") or []
-        if not rows: break
+        if page in seen_pages:
+            raise RuntimeError(f"Pagination LOVAC incohérente : page {page} répétée.")
+        seen_pages.add(page)
+        r=SESSION.get(url,params={"page":page,"page_size":50},timeout=TIMEOUT)
+        r.raise_for_status()
+        payload=r.json()
+        rows=payload.get("data") or payload.get("results") or []
+        meta=payload.get("meta") or {}
+        total=meta.get("total")
+        if total is not None:
+            total=int(total)
+            if expected_total is None:
+                expected_total=total
+            elif total!=expected_total:
+                raise RuntimeError(
+                    f"Pagination LOVAC incohérente : total annoncé modifié "
+                    f"({expected_total} puis {total})."
+                )
+        if not rows:
+            break
         records.extend(rows)
-        if not (p.get("links") or {}).get("next") and len(rows)<200: break
+        next_url=(payload.get("links") or {}).get("next")
+        if not next_url:
+            break
         page+=1
-        if page>1000: raise RuntimeError("Pagination LOVAC anormalement longue.")
+        if page>1000:
+            raise RuntimeError("Pagination LOVAC anormalement longue.")
         time.sleep(.05)
+    if expected_total is not None and len(records)!=expected_total:
+        raise RuntimeError(
+            f"Extraction LOVAC incomplète : {len(records)} lignes reçues "
+            f"sur {expected_total} annoncées par l'API."
+        )
+    if expected_total == 0:
+        raise RuntimeError("Extraction LOVAC vide : ressource sans ligne.")
     return records
 
 def normalize_lovac(records):
