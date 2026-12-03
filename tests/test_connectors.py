@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import pandas as pd
 
-from app.connectors import normalize_lovac, fetch_terralyse, normalize_insee_population
+from app.connectors import normalize_lovac, fetch_terralyse, normalize_insee_population, aggregate_dvf
 
 
 class LovacConnectorTests(unittest.TestCase):
@@ -63,6 +63,28 @@ class InseePopulationConnectorTests(unittest.TestCase):
         self.assertAlmostEqual(rows["59000"]["population_growth_5y"],(1200/1100-1)*100)
         self.assertAlmostEqual(rows["59000"]["population_growth_10y"],20.0)
         self.assertNotIn("59001",rows)
+
+
+class DvfAggregationTests(unittest.TestCase):
+    def test_one_mutation_is_counted_once_and_apartment_surfaces_are_combined(self):
+        frame=pd.DataFrame([
+            {"Code departement":"59","Code commune":"001","Valeur fonciere":"200000",
+             "Type local":"Appartement","Surface reelle bati":"40","Date mutation":"2025-01-10",
+             "No disposition":"1","No Volume":"A","No plan":"10"},
+            {"Code departement":"59","Code commune":"001","Valeur fonciere":"200000",
+             "Type local":"Appartement","Surface reelle bati":"60","Date mutation":"2025-01-10",
+             "No disposition":"1","No Volume":"B","No plan":"11"},
+            # Duplicate export line for the same local must not inflate area.
+            {"Code departement":"59","Code commune":"001","Valeur fonciere":"200000",
+             "Type local":"Appartement","Surface reelle bati":"40","Date mutation":"2025-01-10",
+             "No disposition":"1","No Volume":"A","No plan":"10"},
+            {"Code departement":"59","Code commune":"001","Valeur fonciere":"150000",
+             "Type local":"Appartement","Surface reelle bati":"50","Date mutation":"2025-02-10",
+             "No disposition":"2","No Volume":"C","No plan":"12"},
+        ])
+        result=aggregate_dvf(frame)
+        self.assertEqual(result["59001"]["dvf_sales_count"],2)
+        self.assertAlmostEqual(result["59001"]["dvf_median_price_m2"],2500.0)
 
 if __name__ == "__main__":
     unittest.main()
