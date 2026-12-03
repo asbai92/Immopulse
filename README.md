@@ -39,3 +39,7 @@ Depuis `backend` : `python -m unittest discover -s ../tests`.
 - LOVAC : https://www.data.gouv.fr/datasets/logements-vacants-du-parc-prive-par-commune-departement-region-france-de-2020-a-2026
 - Terralyse : https://www.data.gouv.fr/datasets/loyers-prix-et-rendement-locatif-brut-par-commune-millesime-2026
 - DVF : https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres
+
+
+### Intégration à venir — demande locative historique INSEE
+La publication officielle [Logement en 2023 – Base des principaux indicateurs](https://www.insee.fr/fr/statistiques/8997194) confirme que les millésimes 2012, 2017 et 2023 sont diffusés dans la géographie au 01/01/2026. Elle fournit un classeur communal XLSX de 59 Mo et le jeu Melodi `DS_RP_LOGEMENT_PRINC`. Le classeur contient les effectifs permettant de calculer les tableaux de la fiche détaillée ; c'est la piste prioritaire pour extraire LOG T10 sans scraper les pages commune par commune. Téléchargement : https://www.insee.fr/fr/statistiques/fichier/8997194/base_cc_logement_2023_xlsx.zip. La structure exacte des colonnes et le mapping des modalités locataire/propriétaire restent à vérifier avant toute intégration automatique. Voir aussi la [publication communale LOG T10](https://www.insee.fr/fr/statistiques/9001791?geo=DEP-75), qui expose les effectifs locataires pour 2012, 2017 et 2023.
