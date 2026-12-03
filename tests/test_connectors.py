@@ -69,7 +69,8 @@ class InseePopulationConnectorTests(unittest.TestCase):
 class InseeComparatorTests(unittest.TestCase):
     def test_income_and_poverty_are_mapped_only_for_communes(self):
         frame=pd.DataFrame([
-            {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Niveau de vie médian (€)","OBS_VALUE":"22000"},
+            {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Niveau de vie médian (€)","TIME_PERIOD":"2023","OBS_VALUE":"22000"},
+            {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Niveau de vie médian (€)","TIME_PERIOD":"2017","OBS_VALUE":"19500"},
             {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"18.4"},
             {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Part des ménages propriétaires de leur résidence principale en 2023, en %","OBS_VALUE":"42.0"},
             {"GEO":"DEP-59","GEO_OBJECT":"DEP","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"19.0"},
