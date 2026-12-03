@@ -53,6 +53,11 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(criterion["maximum"],5)
         self.assertEqual(criterion["score"],80.0)
 
+    def test_same_population_growth_indicator_is_not_scored_twice(self):
+        families = {family: set(criteria) for family, (_, criteria) in WEIGHTS.items()}
+        self.assertFalse(families["demande"] & families["demographie"])
+        self.assertIn("primary_residence_growth_10y", families["demographie"])
+
     def test_rent_is_not_double_counted_with_yield(self):
         values=midpoint_values()
         first=compute_score(SimpleNamespace(**values))[0]
