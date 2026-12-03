@@ -1,6 +1,22 @@
 import unittest
 from types import SimpleNamespace
-from app.sync import _apply_source_snapshot
+from app.sync import _apply_source_snapshot, _replace_source_snapshot
+
+class FakeScalars:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def all(self):
+        return self.rows
+
+
+class FakeDB:
+    def __init__(self, cities):
+        self.cities = cities
+
+    def scalars(self, _statement):
+        return FakeScalars(self.cities)
+
 
 class SourceSnapshotTests(unittest.TestCase):
     def test_missing_value_clears_previous_source_value(self):
@@ -24,6 +40,19 @@ class SourceSnapshotTests(unittest.TestCase):
                                ("tenant_household_growth", "poverty_rate"))
         self.assertIsNone(city.tenant_household_growth)
         self.assertEqual(city.poverty_rate, 19.0)
+
+    def test_empty_snapshot_is_rejected_without_clearing_existing_data(self):
+        city = SimpleNamespace(vacancy_rate=8.4)
+        with self.assertRaisesRegex(RuntimeError, "extraction vide"):
+            _replace_source_snapshot(FakeDB([city]), {}, ("vacancy_rate",))
+        self.assertEqual(city.vacancy_rate, 8.4)
+
+    def test_implausibly_small_snapshot_is_rejected(self):
+        cities = [SimpleNamespace(vacancy_rate=8.0) for _ in range(100)]
+        incoming = {f"{i:05d}": {"vacancy_rate": 9.0} for i in range(60)}
+        with self.assertRaisesRegex(RuntimeError, "seuil 75%"):
+            _replace_source_snapshot(FakeDB(cities), incoming, ("vacancy_rate",))
+        self.assertTrue(all(city.vacancy_rate == 8.0 for city in cities))
 
 if __name__ == "__main__":
     unittest.main()
