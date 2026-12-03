@@ -95,7 +95,7 @@ def data_quality(db: Session = Depends(get_db)):
             "fields": field_counts,
         }
     codes = db.scalars(select(City.insee_code)).all()
-    invalid = [code for code in codes if not re.fullmatch(r"(?:\\d{5}|2[AB]\\d{3})", str(code or ""))]
+    invalid = [code for code in codes if not re.fullmatch(r"(?:\d{5}|2[AB]\d{3})", str(code or ""))]
     quality_counts = {
         label: db.scalar(select(func.count(City.id)).where(City.data_quality == label)) or 0
         for label in ("A", "B", "C", "D")
