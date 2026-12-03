@@ -71,12 +71,14 @@ class InseeComparatorTests(unittest.TestCase):
         frame=pd.DataFrame([
             {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Niveau de vie médian (€)","OBS_VALUE":"22000"},
             {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"18.4"},
+            {"GEO":"COM-59000","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Part des ménages propriétaires de leur résidence principale en 2023, en %","OBS_VALUE":"42.0"},
             {"GEO":"DEP-59","GEO_OBJECT":"DEP","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"19.0"},
             {"GEO":"COM-59001","GEO_OBJECT":"COM","TAB_MEASURE_LABEL":"Taux de pauvreté (%)","OBS_VALUE":"s"},
         ])
         rows=normalize_insee_comparator(frame)
         self.assertEqual(rows["59000"]["median_income"],22000)
         self.assertEqual(rows["59000"]["poverty_rate"],18.4)
+        self.assertEqual(rows["59000"]["tenant_household_share"],58.0)
         self.assertNotIn("59001",rows)
 
 
