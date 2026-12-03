@@ -87,3 +87,36 @@ def quality_label(coverage):
     if coverage >= 80: return "B"
     if coverage >= 70: return "C"
     return "D"
+
+def scoring_breakdown(city):
+    """Expose chaque critère, sa valeur, ses bornes et son score normalisé."""
+    result = {}
+    for family, (family_weight, criteria) in WEIGHTS.items():
+        total_weight = sum(item[0] for item in criteria.values())
+        present_weight = 0.0
+        details = []
+        weighted_score = 0.0
+        for field, (weight, direction, low, high) in criteria.items():
+            value = getattr(city, field, None)
+            normalized = _score(value, direction, low, high)
+            if normalized is not None:
+                present_weight += weight
+                weighted_score += normalized * weight
+            details.append({
+                "field": field,
+                "value": value,
+                "weight": weight,
+                "direction": direction,
+                "minimum": low,
+                "maximum": high,
+                "score": round(normalized, 1) if normalized is not None else None,
+            })
+        coverage = round(present_weight / total_weight * 100, 1) if total_weight else 0
+        family_score = round(weighted_score / present_weight, 1) if present_weight and coverage >= 50 else None
+        result[family] = {
+            "weight_global": family_weight,
+            "score": family_score,
+            "coverage": coverage,
+            "criteria": details,
+        }
+    return result
