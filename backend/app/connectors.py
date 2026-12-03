@@ -241,10 +241,14 @@ def normalize_insee_comparator(frame):
         target=None
         if "tauxdepauvrete" in label:
             target="poverty_rate"
-        elif "niveaudeviemedian" in label or "niveau devie median" in label:
+        elif "niveaudeviemedian" in label:
             target="median_income"
         elif "tauxdechomage" in label:
             target="unemployment_rate"
+        elif "partdesmenagesproprietairesdeleuresidenceprincipale" in label:
+            # Convert the owner-occupied share into the complementary tenant share.
+            target="tenant_household_share"
+            value=100.0-value
         if target is None:
             continue
         out.setdefault(code,{})[target]=value
