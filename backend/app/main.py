@@ -13,12 +13,12 @@ from .scheduler import start_scheduler
 ensure_schema()
 if os.getenv("SYNC_ON_START", "false").lower() == "true":
     start_scheduler()
-app = FastAPI(title="IMMO PULSE API", version="0.6.0")
+app = FastAPI(title="IMMO PULSE API", version="0.7.0")
 FRONTEND = Path(os.getenv("FRONTEND_DIR", "/app/frontend"))
 
 @app.get("/api/health")
 def health(db: Session = Depends(get_db)):
-    return {"status":"ok","app":"IMMO PULSE","version":"0.6.0","cities_in_database":db.scalar(select(func.count(City.id))) or 0}
+    return {"status":"ok","app":"IMMO PULSE","version":"0.7.0","cities_in_database":db.scalar(select(func.count(City.id))) or 0}
 
 @app.get("/api/sources")
 def sources(db: Session = Depends(get_db)):
