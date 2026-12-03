@@ -1,6 +1,11 @@
 name: IMMO PULSE national data audit
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/audit_national_data.py"
+      - ".github/workflows/national-data-audit.yml"
   workflow_dispatch:
     inputs:
       source:
@@ -35,7 +40,7 @@ jobs:
         env:
           PYTHONPATH: backend
           INSEE_PARQUET_CACHE_PATH: /tmp/insee_dossier_complet.parquet
-        run: python scripts/audit_national_data.py "${{ inputs.source }}"
+        run: python scripts/audit_national_data.py "${{ inputs.source || 'lovac' }}"
       - name: Upload audit report
         if: always()
         uses: actions/upload-artifact@v4
