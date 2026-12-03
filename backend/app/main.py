@@ -37,7 +37,7 @@ def sync_source(source: str, background_tasks: BackgroundTasks):
 
 @app.get("/api/cities")
 def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float | None=Query(default=None, ge=0, le=30), max_price: float | None=Query(default=None, gt=0), min_population: int | None=Query(default=None, ge=0), max_vacancy: float | None=Query(default=None, ge=0, le=100), min_tenant_growth: float | None=None, min_demand_supply_gap: float | None=None, scored_only: bool=False, db: Session=Depends(get_db)):
-    allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"long_term_vacancy_rate":City.long_term_vacancy_rate,"price_m2":City.price_m2,"tenant_household_growth":City.tenant_household_growth,"demand_supply_pressure":City.demand_supply_pressure,"population_growth_5y":City.population_growth_5y,"name":City.name,"score":City.score}
+    allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"vacancy_rate_change_5y":City.vacancy_rate_change_5y,"long_term_vacancy_rate":City.long_term_vacancy_rate,"price_m2":City.price_m2,"tenant_household_growth":City.tenant_household_growth,"demand_supply_pressure":City.demand_supply_pressure,"population_growth_5y":City.population_growth_5y,"name":City.name,"score":City.score}
     if sort not in allowed: raise HTTPException(status_code=400,detail="Tri non autorisé")
     query=select(City)
     if q: query=query.where(City.name.ilike(f"%{q}%"))
@@ -55,7 +55,7 @@ def cities(q: str="", sort: str="gross_yield", limit: int=100, min_yield: float 
     items=[]
     for c in rows:
         score,status,coverage,families=compute_score(c)
-        items.append({k:getattr(c,k) for k in ["insee_code","name","department","rent_monthly_m2","price_m2","gross_yield","private_vacant","private_vacant_over_2y","vacancy_rate","dvf_median_price_m2","dvf_sales_count","population","population_year","tenant_household_growth","demand_supply_pressure","score_status","coverage","data_quality"]}|{"score":score,"score_status":status,"coverage":coverage,"family_scores":families})
+        items.append({k:getattr(c,k) for k in ["insee_code","name","department","rent_monthly_m2","price_m2","gross_yield","private_vacant","private_vacant_over_2y","vacancy_rate","vacancy_rate_2020","vacancy_rate_change_5y","dvf_median_price_m2","dvf_sales_count","population","population_year","tenant_household_growth","demand_supply_pressure","score_status","coverage","data_quality"]}|{"score":score,"score_status":status,"coverage":coverage,"family_scores":families})
     if scored_only:
         items=[item for item in items if item["score"] is not None]
     if sort == "score":
