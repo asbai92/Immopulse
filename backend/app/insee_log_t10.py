@@ -105,14 +105,60 @@ def fetch_insee_log_t10(cache_path=None, session=None):
         connection.execute("SET memory_limit='5GB'")
         connection.execute("SET enable_progress_bar=false")
         query = """
-            SELECT GEO, GEO_LABEL, TIME_PERIOD, OBS_VALUE, OBS_STATUS, CONF_STATUS
+            SELECT GEO, GEO_LABEL, TIME_PERIOD, ID_TAB, TAB_MEASURE,
+                   OBS_VALUE, OBS_STATUS, CONF_STATUS
             FROM read_parquet(?)
             WHERE GEO_OBJECT = 'COM'
-              AND ID_TAB = 'LOG_T10'
-              AND TAB_MEASURE = ?
+              AND ((ID_TAB = 'LOG_T10' AND TAB_MEASURE = ?)
+                OR (ID_TAB = 'LOG_T9' AND TAB_MEASURE = 'DWELLINGS_OCS_DW_MAIN'))
               AND TIME_PERIOD IN ('2012', '2017', '2023')
         """
         rows = connection.execute(query, [str(path), TENANT_MEASURE]).fetchall()
     finally:
         connection.close()
-    return normalize_insee_log_t10(rows)
+    tenant_rows = []
+    residence_rows = []
+    for geo, label, period, table_id, measure, value, obs_status, conf_status in rows:
+        record = (geo, label, period, value, obs_status, conf_status)
+        if table_id == "LOG_T10" and measure == TENANT_MEASURE:
+            tenant_rows.append(record)
+        elif table_id == "LOG_T9" and measure == "DWELLINGS_OCS_DW_MAIN":
+            residence_rows.append(record)
+    result = normalize_insee_log_t10(tenant_rows)
+    for code, values in normalize_insee_primary_residences(residence_rows).items():
+        result.setdefault(code, {}).update(values)
+    return result
+
+
+def normalize_insee_primary_residences(rows):
+    """Extract total main residences from official LOG T9."""
+    periods_by_code = {}
+    for geo, label, period, raw_value, obs_status, conf_status in rows:
+        code = str(geo or "").strip()
+        if code.startswith("COM-"):
+            code = code[4:]
+        if len(code) != 5 or not (code[:2].isdigit() or code[:2] in {"2A", "2B"}):
+            continue
+        year = str(period or "").strip()
+        if year not in {"2012", "2017", "2023"} or conf_status not in (None, ""):
+            continue
+        try:
+            value = float(raw_value)
+        except (TypeError, ValueError):
+            continue
+        if value < 0:
+            continue
+        periods_by_code.setdefault(code, {})[year] = value
+    result = {}
+    for code, values in periods_by_code.items():
+        v12, v17, v23 = (values.get(y) for y in ("2012", "2017", "2023"))
+        if v23 is None:
+            continue
+        result[code] = {
+            "primary_residences_2012": v12,
+            "primary_residences_2017": v17,
+            "primary_residences_2023": v23,
+            "household_growth": ((v23 / v17) - 1) * 100 if v17 and v17 > 0 else None,
+            "primary_residence_growth_10y": ((v23 / v12) - 1) * 100 if v12 and v12 > 0 else None,
+        }
+    return result
