@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import pandas as pd
 
-from app.connectors import normalize_lovac, fetch_lovac, fetch_terralyse, normalize_insee_population, aggregate_dvf, normalize_insee_comparator
+from app.connectors import normalize_lovac, fetch_lovac, fetch_terralyse, fetch_insee_population, normalize_insee_population, aggregate_dvf, normalize_insee_comparator
 
 
 class LovacConnectorTests(unittest.TestCase):
@@ -75,6 +75,33 @@ class TerralyseConnectorTests(unittest.TestCase):
 
 
 class InseePopulationConnectorTests(unittest.TestCase):
+    def test_fetch_population_requires_all_requested_years(self):
+        def response(year):
+            payload={"observations":[{"dimensions":{"GEO":{"id":"COM-59000"},"TIME_PERIOD":{"id":year},
+                "RP_MEASURE":{"id":"POP"},"SEX":{"id":"_T"},"AGE":{"id":"_T"}},
+                "measures":{"OBS_VALUE_NIVEAU":{"value":1000}}}],"totalCount":1}
+            obj=SimpleNamespace(json=lambda:payload)
+            obj.raise_for_status=lambda:None
+            return obj
+        with patch("app.connectors.SESSION.get",side_effect=[response("2012"),response("2017"),response("2023")]) as get:
+            payload,dataset=fetch_insee_population()
+        self.assertEqual(len(payload["observations"]),3)
+        self.assertEqual(get.call_count,3)
+
+    def test_fetch_population_rejects_truncated_year(self):
+        response=SimpleNamespace(json=lambda:{"observations":[{"x":1}],"totalCount":2})
+        response.raise_for_status=lambda:None
+        with patch("app.connectors.SESSION.get",return_value=response):
+            with self.assertRaisesRegex(RuntimeError,"INSEE Melodi 2012: réponse incomplète"):
+                fetch_insee_population()
+
+    def test_fetch_population_rejects_empty_year(self):
+        response=SimpleNamespace(json=lambda:{"observations":[],"totalCount":0})
+        response.raise_for_status=lambda:None
+        with patch("app.connectors.SESSION.get",return_value=response):
+            with self.assertRaisesRegex(RuntimeError,"INSEE Melodi 2012: aucune observation"):
+                fetch_insee_population()
+
     def test_population_and_growth_by_commune_without_double_counting(self):
         def obs(code,year,value,age="_T",sex="_T",measure="POP"):
             return {"dimensions":{"GEO":{"id":"COM-"+code},"TIME_PERIOD":{"id":year},
