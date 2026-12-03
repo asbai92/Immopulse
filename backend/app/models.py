@@ -17,6 +17,8 @@ class City(Base):
     rent_monthly_m2: Mapped[float | None] = mapped_column(Float, nullable=True)
     price_m2: Mapped[float | None] = mapped_column(Float, nullable=True)
     gross_yield: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price_vs_department: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rent_estimate_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     private_vacant: Mapped[int | None] = mapped_column(Integer, nullable=True)
     private_vacant_over_2y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     private_stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
