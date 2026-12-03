@@ -37,7 +37,7 @@ def sync_source(source: str, background_tasks: BackgroundTasks):
 
 @app.get("/api/cities")
 def cities(q: str="", sort: str="gross_yield", limit: int=100, db: Session=Depends(get_db)):
-    allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"price_m2":City.price_m2,"name":City.name,"score":City.score}
+    allowed={"gross_yield":City.gross_yield,"vacancy_rate":City.vacancy_rate,"long_term_vacancy_rate":City.long_term_vacancy_rate,"price_m2":City.price_m2,"tenant_household_growth":City.tenant_household_growth,"population_growth_5y":City.population_growth_5y,"name":City.name,"score":City.score}
     if sort not in allowed: raise HTTPException(status_code=400,detail="Tri non autorisé")
     query=select(City)
     if q: query=query.where(City.name.ilike(f"%{q}%"))
