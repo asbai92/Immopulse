@@ -180,10 +180,21 @@ def normalize_insee_population(payload):
 
 def fetch_insee_population():
     dataset=os.getenv("INSEE_DATASET_ID","DS_RP_POPULATION_PRINC").strip()
-    params={"GEO":"COM","SEX":"_T","AGE":"_T","RP_MEASURE":"POP","maxResult":40000}
-    r=SESSION.get(f"https://api.insee.fr/melodi/data/{dataset}",params=params,headers={"Accept":"application/json"},timeout=TIMEOUT)
-    r.raise_for_status()
-    return r.json(),dataset
+    observations=[]
+    # One census year per request keeps each response below Melodi's result cap
+    # and makes the national commune import deterministic.
+    for year in ("2012","2017","2023"):
+        params={"GEO":"COM","SEX":"_T","AGE":"_T","RP_MEASURE":"POP",
+                "TIME_PERIOD":year,"maxResult":40000}
+        r=SESSION.get(f"https://api.insee.fr/melodi/data/{dataset}",params=params,
+                      headers={"Accept":"application/json"},timeout=TIMEOUT)
+        r.raise_for_status()
+        payload=r.json()
+        batch=payload.get("observations",[]) if isinstance(payload,dict) else []
+        observations.extend(batch)
+        if payload.get("totalCount") is not None and len(batch)<int(payload["totalCount"]):
+            raise RuntimeError(f"INSEE Melodi {year}: réponse incomplète ({len(batch)}/{payload['totalCount']}).")
+    return {"observations":observations},dataset
 
 def fetch_dvf():
     resources=_resources(DVF_DATASET_API); candidates=[]
