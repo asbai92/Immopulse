@@ -4,6 +4,7 @@ from .db import SessionLocal
 from .models import City, SourceRun
 from .connectors import fetch_lovac, normalize_lovac, fetch_terralyse, fetch_insee_population, normalize_insee_population, fetch_dvf, aggregate_dvf, fetch_insee_comparator, normalize_insee_comparator
 from .scoring import compute_score, quality_label
+from .insee_log_t10 import fetch_insee_log_t10
 
 def _start(db,source):
     run=SourceRun(source=source,status="running",rows_received=0,started_at=datetime.now(timezone.utc))
@@ -67,10 +68,14 @@ def sync_insee():
         payload,dataset=fetch_insee_population()
         rows=normalize_insee_population(payload)
         comparator=normalize_insee_comparator(fetch_insee_comparator())
+        tenants=fetch_insee_log_t10()
         for code,values in comparator.items():
             rows.setdefault(code,{}).update(values)
+        for code,values in tenants.items():
+            rows.setdefault(code,{}).update(values)
         for code,values in rows.items(): _upsert(db,code,values)
-        return len(rows),f"Population communale INSEE Melodi ({dataset}) et revenus/pauvreté du comparateur territorial 2026."
+        return len(rows),f"Population communale INSEE Melodi ({dataset}), revenus/pauvreté du comparateur territorial 2026 et historique des ménages locataires LOG T10 (2012/2017/2023)."
+
     return _run("INSEE",work)
 
 def sync_all():
