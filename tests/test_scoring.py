@@ -44,6 +44,15 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(criterion["minimum"],-5)
         self.assertEqual(details["demande"]["coverage"],72.0)
 
+    def test_demand_supply_gap_uses_percentage_point_bounds(self):
+        values=midpoint_values()
+        values["demand_supply_pressure"]=3.0
+        details=scoring_breakdown(SimpleNamespace(**values))
+        criterion=next(x for x in details["demande"]["criteria"] if x["field"]=="demand_supply_pressure")
+        self.assertEqual(criterion["minimum"],-5)
+        self.assertEqual(criterion["maximum"],5)
+        self.assertEqual(criterion["score"],80.0)
+
     def test_rent_is_not_double_counted_with_yield(self):
         values=midpoint_values()
         first=compute_score(SimpleNamespace(**values))[0]
