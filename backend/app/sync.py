@@ -60,9 +60,24 @@ def _upsert(db,code,values,source_fields=None):
         return city
     return _apply_source_snapshot(city, values, source_fields)
 
-def _replace_source_snapshot(db, rows, fields):
-    """Clear a source's old national snapshot, then apply its latest full result."""
-    for city in db.scalars(select(City)).all():
+def _replace_source_snapshot(db, rows, fields, min_retention=0.75):
+    """Replace a national snapshot only when it is non-empty and not implausibly smaller."""
+    if not rows:
+        raise RuntimeError("Synchronisation refusée : extraction vide, anciennes données conservées.")
+
+    cities = db.scalars(select(City)).all()
+    previous_count = sum(
+        1 for city in cities
+        if any(getattr(city, field, None) is not None for field in fields)
+    )
+    if previous_count >= 20 and len(rows) < previous_count * min_retention:
+        raise RuntimeError(
+            f"Synchronisation refusée : {len(rows)} communes reçues contre "
+            f"{previous_count} précédemment couvertes (seuil {min_retention:.0%}). "
+            "Anciennes données conservées ; vérifier l'extraction avant remplacement."
+        )
+
+    for city in cities:
         for field in fields:
             setattr(city, field, None)
     for code, values in rows.items():
