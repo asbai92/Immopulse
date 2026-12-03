@@ -32,8 +32,8 @@ WEIGHTS = {
     }),
     "demographie": (5, {
         "population_growth_10y": (1, "high", -10, 15),
+        "primary_residence_growth_10y": (2, "high", -10, 20),
         "household_growth": (2, "high", -5, 10),
-        "population_growth_5y": (2, "high", -5, 8),
     }),
     "attractivite": (5, {
         "healthcare_per_1000": (1.5, "high", 0, 12),
