@@ -40,7 +40,7 @@ class TerralyseConnectorTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows["59000"]["gross_yield"], 7.2)
         self.assertEqual(rows["59000"]["rent_estimate_confidence"], 100.0)
-        self.assertEqual(rows["59100"]["rent_estimate_confidence"], 35.0)
+        self.assertEqual(rows["59100"]["rent_estimate_confidence"], 0.0)
         self.assertAlmostEqual(rows["59000"]["price_vs_department"], 33.333333, places=4)
         self.assertAlmostEqual(rows["59100"]["price_vs_department"], -33.333333, places=4)
 
