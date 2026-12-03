@@ -20,7 +20,7 @@ Le port est publié sur `127.0.0.1` uniquement. La base SQLite persiste dans un 
 - `GET /api/cities/{code_insee}` — fiche commune et détail des familles.
 
 ## Scoring V0.5
-Pondérations : rendement 35 %, demande 25 %, vacance/concurrence 20 %, économie 10 %, démographie 5 %, attractivité 5 %. Les sous-critères sont normalisés sur 100 puis agrégés. Les critères absents ne sont jamais transformés en zéro. Une note globale n'est affichée que si les six familles sont présentes et si la couverture pondérée atteint 70 %. Si demande < 40/100 ou vacance < 35/100, le score total est plafonné à 69/100.
+Pondérations : rendement 35 %, demande 25 %, vacance/concurrence 20 %, économie 10 %, démographie 5 %, attractivité 5 %. Les sous-critères sont normalisés sur 100 puis agrégés. Dans la famille rentabilité, le loyer au m² n'est pas ajouté une deuxième fois au rendement brut : le modèle réserve des critères distincts à l'écart de prix par rapport au département et à la confiance de l'estimation locative. Ces deux indicateurs restent non renseignés tant que des sources vérifiables ne les alimentent pas. Les critères absents ne sont jamais transformés en zéro. Une note globale n'est affichée que si les six familles sont présentes et si la couverture pondérée atteint 70 %. Si demande < 40/100 ou vacance < 35/100, le score total est plafonné à 69/100.
 
 Les bornes de normalisation sont des paramètres initiaux à calibrer sur données observées et tests historiques. Le score n'est pas une promesse de rendement et ne remplace pas l'analyse d'un bien.
 
