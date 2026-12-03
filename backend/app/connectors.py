@@ -8,6 +8,7 @@ TIMEOUT=90
 LOVAC_RESOURCE="2e0417b4-902d-4c60-90e7-bf5df148cb87"
 TERRALYSE_DATASET_API="https://www.data.gouv.fr/api/1/datasets/loyers-prix-et-rendement-locatif-brut-par-commune-millesime-2026/"
 DVF_DATASET_API="https://www.data.gouv.fr/api/1/datasets/demandes-de-valeurs-foncieres/"
+INSEE_COMPARATOR_URL="https://www.insee.fr/fr/statistiques/fichier/2521169/comparateur_csv.zip"
 
 def _num(v):
     if v is None or pd.isna(v): return None
@@ -195,6 +196,60 @@ def fetch_insee_population():
         if payload.get("totalCount") is not None and len(batch)<int(payload["totalCount"]):
             raise RuntimeError(f"INSEE Melodi {year}: réponse incomplète ({len(batch)}/{payload['totalCount']}).")
     return {"observations":observations},dataset
+
+
+def fetch_insee_comparator():
+    """Download the official INSEE territory-comparator archive automatically."""
+    r=SESSION.get(INSEE_COMPARATOR_URL,timeout=180)
+    r.raise_for_status()
+    archive=zipfile.ZipFile(io.BytesIO(r.content))
+    names=[n for n in archive.namelist() if n.lower().endswith(".csv")]
+    if not names:
+        raise RuntimeError("Archive INSEE comparateur sans fichier CSV.")
+    frames=[]
+    for name in names:
+        with archive.open(name) as f:
+            try:
+                frame=pd.read_csv(f,sep=None,engine="python",dtype=str,low_memory=False)
+            except Exception:
+                f.seek(0)
+                frame=pd.read_csv(f,sep=";",dtype=str,low_memory=False)
+        if {"GEO","GEO_OBJECT","TAB_MEASURE_LABEL","OBS_VALUE"}.issubset(frame.columns):
+            frames.append(frame)
+    if not frames:
+        raise RuntimeError("Schéma CSV INSEE comparateur non reconnu.")
+    return pd.concat(frames,ignore_index=True)
+
+
+def normalize_insee_comparator(frame):
+    """Extract robust commune-level income and poverty indicators from INSEE."""
+    required={"GEO","GEO_OBJECT","TAB_MEASURE_LABEL","OBS_VALUE"}
+    if not required.issubset(frame.columns):
+        raise RuntimeError("Colonnes INSEE comparateur absentes : "+", ".join(sorted(required-set(frame.columns))))
+    out={}
+    for _,row in frame.iterrows():
+        if str(row.get("GEO_OBJECT","")).strip().upper() not in {"COM","COMMUNE"}:
+            continue
+        geo=str(row.get("GEO","")).strip()
+        code=geo.split("-")[-1]
+        if len(code)!=5 or not (code[:2].isdigit() or code[:2] in {"2A","2B"}):
+            continue
+        label=_norm(row.get("TAB_MEASURE_LABEL",""))
+        value=_num(row.get("OBS_VALUE"))
+        if value is None:
+            continue
+        target=None
+        if "tauxdepauvrete" in label:
+            target="poverty_rate"
+        elif "niveaudeviemedian" in label or "niveau devie median" in label:
+            target="median_income"
+        elif "tauxdechomage" in label:
+            target="unemployment_rate"
+        if target is None:
+            continue
+        out.setdefault(code,{})[target]=value
+    return out
+
 
 def fetch_dvf():
     resources=_resources(DVF_DATASET_API); candidates=[]
