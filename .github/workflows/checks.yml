@@ -17,5 +17,16 @@ jobs:
       - name: Run scoring regression tests
         working-directory: backend
         run: python -m unittest discover -s ../tests -v
+      - name: Check frontend JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html=Path("frontend/index.html").read_text(encoding="utf-8")
+          scripts=re.findall(r"<script>(.*?)</script>", html, re.S)
+          assert scripts, "No inline frontend script found"
+          Path("/tmp/immopulse-frontend.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/immopulse-frontend.js
       - name: Build Docker image
         run: docker build -f backend/Dockerfile -t immopulse:ci .
