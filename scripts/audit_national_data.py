@@ -16,6 +16,15 @@ from app.insee_log_t10 import fetch_insee_log_t10
 
 MIN_COMMUNES = {"lovac": 20000, "terralyse": 1000, "dvf": 500, "insee": 20000}
 
+# Minimum usable values per indicator; raw commune rows alone are insufficient.
+MIN_FIELDS = {
+    "lovac": {"vacancy_rate": 12000, "long_term_vacancy_rate": 8000, "private_stock": 12000},
+    "terralyse": {"gross_yield": 1000, "rent_monthly_m2": 1000, "price_m2": 1000},
+    "dvf": {"median_price_m2": 500},
+    "insee": {"population": 20000, "poverty_rate": 10000, "median_income": 10000,
+              "tenant_household_growth": 20000, "primary_residence_growth_10y": 20000},
+}
+
 
 def audit_lovac():
     raw = fetch_lovac()
@@ -77,10 +86,34 @@ def main():
         print(f"\n=== Audit {source.upper()} ===", flush=True)
         try:
             result = AUDITORS[source]()
+            commune_count = result["communes" if source != "insee" else "merged_communes"]
             result["minimum_expected_communes"] = MIN_COMMUNES[source]
-            result["minimum_reached"] = result["communes" if source != "insee" else "merged_communes"] >= MIN_COMMUNES[source]
+            result["communes_minimum_reached"] = commune_count >= MIN_COMMUNES[source]
+            thresholds = MIN_FIELDS[source]
+            result["field_minimums"] = thresholds
+            result["field_minimum_reached"] = {
+                field: result["fields"].get(field, 0) >= minimum
+                for field, minimum in thresholds.items()
+            }
+            result["field_coverage_percent"] = {
+                field: round(100 * result["fields"].get(field, 0) / commune_count, 1)
+                if commune_count else 0
+                for field in result["fields"]
+            }
+            result["minimum_reached"] = (
+                result["communes_minimum_reached"]
+                and all(result["field_minimum_reached"].values())
+            )
             if not result["minimum_reached"]:
-                raise RuntimeError(f"Couverture trop faible : {result.get('communes', result.get('merged_communes'))} communes.")
+                failed_fields = [
+                    f"{field}: {result['fields'].get(field, 0)}/{minimum}"
+                    for field, minimum in thresholds.items()
+                    if not result["field_minimum_reached"][field]
+                ]
+                raise RuntimeError(
+                    f"Couverture insuffisante : {commune_count} communes ; "
+                    + (", ".join(failed_fields) if failed_fields else "seuil communal non atteint")
+                )
             report["sources"][source] = result
             print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
         except Exception as exc:
