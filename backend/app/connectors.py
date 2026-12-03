@@ -181,7 +181,7 @@ def normalize_insee_population(payload):
         if not geo:
             continue
         code=geo.split("-")[-1].strip()
-        if len(code) not in (5,) or not code[:2].isdigit():
+        if len(code) != 5 or not (code[:2].isdigit() or code[:2] in {"2A","2B"}):
             continue
         period=_melodi_dimension(obs,"TIME_PERIOD")
         measure=_melodi_dimension(obs,"RP_MEASURE")
