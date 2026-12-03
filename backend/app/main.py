@@ -3,10 +3,10 @@ from pathlib import Path
 from fastapi import FastAPI, Depends, BackgroundTasks, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from .db import ensure_schema, engine, get_db
 from .models import City, SourceRun
-from .sync import sync_all, sync_lovac, sync_terralyse, sync_dvf, sync_insee
+from .sync import sync_all, sync_lovac, sync_terralyse, sync_dvf, sync_insee, SOURCE_FIELDS
 from .scoring import compute_score, quality_label, scoring_breakdown
 from .scheduler import start_scheduler
 
@@ -69,6 +69,46 @@ def city_detail(insee_code: str, db: Session=Depends(get_db)):
     if c is None: raise HTTPException(status_code=404,detail="Commune inconnue")
     score,status,coverage,families=compute_score(c)
     return {"insee_code":c.insee_code,"name":c.name,"score":score,"score_status":status,"coverage":coverage,"family_scores":families,"scoring_details":scoring_breakdown(c),"indicators":{k:getattr(c,k) for k in c.__table__.columns.keys() if k not in {"id","insee_code","name"}}}
+
+@app.get("/api/quality")
+def data_quality(db: Session = Depends(get_db)):
+    """Return source coverage and commune-code integrity for import audits."""
+    import re
+    total = db.scalar(select(func.count(City.id))) or 0
+    sources = {}
+    for source, fields in SOURCE_FIELDS.items():
+        columns = [getattr(City, field) for field in fields if hasattr(City, field)]
+        if not columns:
+            continue
+        covered = db.scalar(
+            select(func.count(City.id)).where(or_(*(column.is_not(None) for column in columns)))
+        ) or 0
+        field_counts = {
+            field: db.scalar(
+                select(func.count(City.id)).where(getattr(City, field).is_not(None))
+            ) or 0
+            for field in fields if hasattr(City, field)
+        }
+        sources[source.upper()] = {
+            "communes_covered": covered,
+            "coverage_percent": round(covered * 100 / total, 2) if total else 0,
+            "fields": field_counts,
+        }
+    codes = db.scalars(select(City.insee_code)).all()
+    invalid = [code for code in codes if not re.fullmatch(r"(?:\\d{5}|2[AB]\\d{3})", str(code or ""))]
+    quality_counts = {
+        label: db.scalar(select(func.count(City.id)).where(City.data_quality == label)) or 0
+        for label in ("A", "B", "C", "D")
+    }
+    return {
+        "communes_in_database": total,
+        "valid_insee_codes": total - len(invalid),
+        "invalid_insee_codes": len(invalid),
+        "invalid_code_examples": invalid[:10],
+        "quality_distribution": quality_counts,
+        "sources": sources,
+    }
+
 
 @app.get("/api/stats")
 def stats(db: Session=Depends(get_db)):
