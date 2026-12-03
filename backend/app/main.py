@@ -7,7 +7,7 @@ from sqlalchemy import select, func
 from .db import ensure_schema, engine, get_db
 from .models import City, SourceRun
 from .sync import sync_all, sync_lovac, sync_terralyse, sync_dvf, sync_insee
-from .scoring import compute_score, quality_label
+from .scoring import compute_score, quality_label, scoring_breakdown
 from .scheduler import start_scheduler
 
 ensure_schema()
@@ -60,7 +60,7 @@ def city_detail(insee_code: str, db: Session=Depends(get_db)):
     c=db.scalar(select(City).where(City.insee_code==insee_code))
     if c is None: raise HTTPException(status_code=404,detail="Commune inconnue")
     score,status,coverage,families=compute_score(c)
-    return {"insee_code":c.insee_code,"name":c.name,"score":score,"score_status":status,"coverage":coverage,"family_scores":families,"indicators":{k:getattr(c,k) for k in c.__table__.columns.keys() if k not in {"id","insee_code","name"}}}
+    return {"insee_code":c.insee_code,"name":c.name,"score":score,"score_status":status,"coverage":coverage,"family_scores":families,"scoring_details":scoring_breakdown(c),"indicators":{k:getattr(c,k) for k in c.__table__.columns.keys() if k not in {"id","insee_code","name"}}}
 
 @app.get("/api/stats")
 def stats(db: Session=Depends(get_db)):
