@@ -7,13 +7,15 @@ from app.connectors import normalize_lovac, fetch_terralyse, normalize_insee_pop
 
 
 class LovacConnectorTests(unittest.TestCase):
-    def test_exact_2026_fields_and_secret_values(self):
+    def test_matched_2025_fields_historical_trend_and_secret_values(self):
         rows = normalize_lovac([
             {"CODGEO_26":"01004","LIBGEO_26":"Ambérieu-en-Bugey","DEP":"01","LIB_DEP":"Ain",
-             "LIB_REG":"Auvergne-Rhône-Alpes","pp_vacant_26":"587",
-             "pp_vacant_plus_2ans_26":"210","ff_pp_total_25":"6005"},
+             "LIB_REG":"Auvergne-Rhône-Alpes","pp_vacant_20":"679","ff_pp_total_20":"5776",
+             "pp_vacant_25":"374","pp_vacant_plus_2ans_25":"207","ff_pp_total_25":"6005",
+             "pp_vacant_26":"587","pp_vacant_plus_2ans_26":"210"},
             {"CODGEO_26":"01006","LIBGEO_26":"Ambléon","DEP":"01",
-             "pp_vacant_26":"s","pp_vacant_plus_2ans_26":"s","ff_pp_total_25":"s"}
+             "pp_vacant_25":"s","pp_vacant_plus_2ans_25":"s","ff_pp_total_25":"s",
+             "pp_vacant_20":"s","ff_pp_total_20":"s"}
         ])
         self.assertAlmostEqual(rows["01004"]["vacancy_rate"], 100*374/6005)
         self.assertAlmostEqual(rows["01004"]["long_term_vacancy_rate"], 100*207/6005)
