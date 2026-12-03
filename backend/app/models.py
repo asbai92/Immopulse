@@ -23,6 +23,8 @@ class City(Base):
     private_vacant_over_2y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     private_stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
     vacancy_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    vacancy_rate_2020: Mapped[float | None] = mapped_column(Float, nullable=True)
+    vacancy_rate_change_5y: Mapped[float | None] = mapped_column(Float, nullable=True)
     long_term_vacancy_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     rental_listings_per_1000: Mapped[float | None] = mapped_column(Float, nullable=True)
     median_listing_days: Mapped[float | None] = mapped_column(Float, nullable=True)
