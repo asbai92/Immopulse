@@ -38,6 +38,8 @@ Les scores sont recalculés à la lecture dans l'API, y compris pour le tri par 
 Chaque synchronisation remplace le snapshot de sa source afin de retirer les anciennes valeurs devenues indisponibles. Une extraction vide ou anormalement réduite est rejetée avant remplacement. Les synchronisations sont indépendantes : l'échec d'une source ne doit pas effacer les données des autres.
 
 ## Contrôle des imports
+
+Un audit national en lecture seule peut être lancé depuis GitHub Actions : onglet **Actions** → **IMMO PULSE national data audit** → **Run workflow**, puis choisir LOVAC, Terralyse, DVF, INSEE ou toutes les sources. Il télécharge et normalise les données sans modifier la base de l'application, contrôle les volumes minimaux et produit un rapport JSON téléchargeable (conservation 30 jours). Le contrôle INSEE logement inclut le téléchargement du Parquet officiel et peut donc être long ; il n'est exécuté que si INSEE ou toutes les sources sont sélectionnées. Le workflow manuel doit être présent sur la branche par défaut pour que le bouton apparaisse.
 Le tableau de bord affiche désormais, pour chaque source, le nombre de communes couvertes et le taux de couverture dans la base. Il expose également le nombre de codes INSEE valides et les codes à vérifier. L'endpoint `/api/quality` fournit le détail des effectifs par indicateur pour auditer les premiers imports nationaux.
 
 ## Tests
