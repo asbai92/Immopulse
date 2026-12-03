@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from .db import SessionLocal
 from .models import City, SourceRun
-from .connectors import fetch_lovac, normalize_lovac, fetch_terralyse, fetch_insee_population, fetch_dvf, aggregate_dvf
+from .connectors import fetch_lovac, normalize_lovac, fetch_terralyse, fetch_insee_population, normalize_insee_population, fetch_dvf, aggregate_dvf
 from .scoring import compute_score, quality_label
 
 def _start(db,source):
@@ -65,14 +65,10 @@ def sync_dvf():
 def sync_insee():
     def work(db):
         payload,dataset=fetch_insee_population()
-        count=len(payload.get("observations",[])) if isinstance(payload,dict) and isinstance(payload.get("observations"),list) else 0
-        return count,f"API Melodi interrogée ({dataset}) ; structure à valider avant affectation de valeurs démographiques."
-    result=_run("INSEE",work)
-    if result["status"]=="success":
-        db=SessionLocal(); run=db.scalar(select(SourceRun).where(SourceRun.source=="INSEE").order_by(SourceRun.id.desc()).limit(1))
-        if run: run.status="validation_required"; db.commit(); result["status"]="validation_required"
-        db.close()
-    return result
+        rows=normalize_insee_population(payload)
+        for code,values in rows.items(): _upsert(db,code,values)
+        return len(rows),f"Population communale INSEE Melodi ({dataset}) ; millésime indiqué par commune."
+    return _run("INSEE",work)
 
 def sync_all():
     return [sync_lovac(),sync_terralyse(),sync_dvf(),sync_insee()]
