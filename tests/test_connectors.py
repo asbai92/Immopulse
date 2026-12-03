@@ -35,7 +35,12 @@ class LovacConnectorTests(unittest.TestCase):
             rows = fetch_lovac()
         self.assertEqual(len(rows), 2)
         self.assertEqual(get.call_count, 2)
-        self.assertEqual(get.call_args_list[0].kwargs["params"]["page_size"], 50)
+        self.assertIn("page=1", get.call_args_list[0].args[0])
+        self.assertIn("page_size=50", get.call_args_list[0].args[0])
+        self.assertEqual(
+            get.call_args_list[1].args[0],
+            "https://example.test/data/?page=2"
+        )
 
     def test_fetch_lovac_rejects_truncated_pagination(self):
         response = SimpleNamespace(json=lambda: {"data":[{"CODGEO_26":"01001"}], "meta":{"total":3}, "links":{"next":None}})
