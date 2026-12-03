@@ -210,15 +210,52 @@ def fetch_dvf():
     return df,res.get("title","DVF")
 
 def aggregate_dvf(df):
-    dep=_column(df,["code departement","code_departement"]); com=_column(df,["code commune","code_commune"])
-    val=_column(df,["valeur fonciere","valeur_fonciere"]); typ=_column(df,["type local","type_local"])
+    dep=_column(df,["code departement","code_departement"])
+    com=_column(df,["code commune","code_commune"])
+    val=_column(df,["valeur fonciere","valeur_fonciere"])
+    typ=_column(df,["type local","type_local"])
     surf=_column(df,["surface reelle bati","surface_reelle_bati"])
-    if not all([dep,com,val,typ,surf]): raise RuntimeError("Schéma DVF inattendu.")
-    x=df[[dep,com,val,typ,surf]].copy(); x.columns=["dep","com","value","type","surface"]
-    x["value"]=pd.to_numeric(x["value"].str.replace(",",".",regex=False),errors="coerce")
-    x["surface"]=pd.to_numeric(x["surface"].str.replace(",",".",regex=False),errors="coerce")
-    x=x[(x["type"].astype(str).str.strip()=="Appartement")&(x["value"]>10000)&(x["surface"]>=9)&(x["surface"]<=300)]
-    x["code"]=x["dep"].astype(str).str.zfill(2)+x["com"].astype(str).str.zfill(3)
-    x["price_m2"]=x["value"]/x["surface"]; x=x[(x["price_m2"]>200)&(x["price_m2"]<30000)]
-    grouped=x.groupby("code")["price_m2"].agg(["median","count"]).reset_index()
-    return {r["code"]:{"dvf_median_price_m2":float(r["median"]),"dvf_sales_count":int(r["count"])} for _,r in grouped.iterrows()}
+    date=_column(df,["date mutation","date_mutation"])
+    disposition=_column(df,["no disposition","no_disposition"])
+    volume=_column(df,["no volume","no_volume"])
+    plan=_column(df,["no plan","no_plan"])
+    if not all([dep,com,val,typ,surf,date,disposition]):
+        raise RuntimeError("Schéma DVF incomplet : date mutation et numéro de disposition sont requis pour dédupliquer les ventes.")
+    columns=[dep,com,val,typ,surf,date,disposition]
+    if volume: columns.append(volume)
+    if plan: columns.append(plan)
+    x=df[columns].copy()
+    rename={dep:"dep",com:"com",val:"value",typ:"type",surf:"surface",date:"date",disposition:"disposition"}
+    if volume: rename[volume]="volume"
+    if plan: rename[plan]="plan"
+    x=x.rename(columns=rename)
+    x["dep"]=x["dep"].astype(str).str.strip()
+    x["com"]=x["com"].astype(str).str.strip()
+    x["value"]=pd.to_numeric(x["value"].astype(str).str.replace(",",".",regex=False),errors="coerce")
+    x["surface"]=pd.to_numeric(x["surface"].astype(str).str.replace(",",".",regex=False),errors="coerce")
+    x=x[(x["type"].astype(str).str.strip().str.lower()=="appartement") &
+        (x["value"]>10000) & (x["surface"]>=9) & (x["surface"]<=300)]
+    x["code"]=x["dep"]+x["com"].str.zfill(3)
+    x=x[x["code"].str.match(r"^(\\d{5}|2A\\d{3}|2B\\d{3})$")]
+    if x.empty:
+        return {}
+    # A DVF disposition is one mutation. Its fonciere value is repeated on
+    # every local/parcel line: retain it once, while summing distinct apartment
+    # surfaces. Local identifiers prevent duplicate parcel lines being counted.
+    transaction=["code","date","disposition","value"]
+    identity=[col for col in ("volume","plan") if col in x.columns]
+    if identity:
+        dedupe=transaction+identity+["surface"]
+        x=x.drop_duplicates(subset=dedupe)
+    else:
+        x=x.drop_duplicates(subset=transaction+["surface"])
+    sales=x.groupby(transaction,dropna=False).agg(
+        apartment_surface=("surface","sum"),
+        mutation_value=("value","first")
+    ).reset_index()
+    sales=sales[(sales["apartment_surface"]>=9)&(sales["apartment_surface"]<=2000)]
+    sales["price_m2"]=sales["mutation_value"]/sales["apartment_surface"]
+    sales=sales[(sales["price_m2"]>200)&(sales["price_m2"]<30000)]
+    grouped=sales.groupby("code")["price_m2"].agg(["median","count"]).reset_index()
+    return {r["code"]:{"dvf_median_price_m2":float(r["median"]),
+                       "dvf_sales_count":int(r["count"])} for _,r in grouped.iterrows()}
