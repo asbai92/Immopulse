@@ -21,7 +21,7 @@ WEIGHTS = {
     "vacance": (20, {
         "vacancy_rate": (7, "low", 3, 18),
         "long_term_vacancy_rate": (7, "low", 1, 12),
-        "rental_listings_per_1000": (3, "low", 1, 40),
+        "vacancy_rate_change_5y": (3, "low", -5, 5),
         "median_listing_days": (3, "low", 7, 90),
     }),
     "economie": (10, {
