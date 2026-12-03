@@ -1,0 +1,57 @@
+name: Inspect INSEE LOG T1
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/inspect-insee-log-t1.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: insee-log-t1-inspection
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install DuckDB
+        run: python -m pip install --disable-pip-version-check duckdb==1.4.3
+      - name: Download official INSEE Parquet
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 1500 "https://www.insee.fr/fr/statistiques/fichier/5359146/dossier_complet.parquet" --output /tmp/dossier_complet.parquet
+          python - <<'PY'
+          from pathlib import Path
+          p=Path("/tmp/dossier_complet.parquet")
+          with p.open("rb") as f:
+              assert f.read(4)==b"PAR1"
+              f.seek(-4,2)
+              assert f.read(4)==b"PAR1"
+          print("INSEE Parquet integrity: OK",p.stat().st_size)
+          PY
+      - name: Inspect LOG T1 commune measures
+        run: |
+          python - <<'PY'
+          import duckdb
+          c=duckdb.connect()
+          c.execute("SET memory_limit='5GB'")
+          p='/tmp/dossier_complet.parquet'
+          rows=c.execute("""
+            SELECT GEO,GEO_LABEL,TIME_PERIOD,ID_TAB,ID_TAB_LABEL,TAB_MEASURE,TAB_MEASURE_LABEL,OBS_VALUE,OBS_STATUS,CONF_STATUS
+            FROM read_parquet(?)
+            WHERE GEO_OBJECT='COM' AND ID_TAB='LOG_T1'
+              AND TIME_PERIOD IN ('2012','2017','2023')
+              AND GEO IN ('COM-59360','COM-59350','COM-75056')
+            ORDER BY GEO,TIME_PERIOD,TAB_MEASURE
+          """,[p]).fetchall()
+          for row in rows:
+              print(" | ".join("" if x is None else str(x) for x in row))
+          print("TOTAL_ROWS",len(rows))
+          PY
