@@ -15,7 +15,8 @@ class LovacConnectorTests(unittest.TestCase):
              "pp_vacant_26":"587","pp_vacant_plus_2ans_26":"210"},
             {"CODGEO_26":"01006","LIBGEO_26":"Ambléon","DEP":"01",
              "pp_vacant_25":"s","pp_vacant_plus_2ans_25":"s","ff_pp_total_25":"s",
-             "pp_vacant_20":"s","ff_pp_total_20":"s"}
+             "pp_vacant_20":"s","ff_pp_total_20":"s"},
+            {"CODGEO_26":"NOTACODE","LIBGEO_26":"Ligne invalide","pp_vacant_25":"12"}
         ])
         self.assertAlmostEqual(rows["01004"]["vacancy_rate"], 100*374/6005)
         self.assertAlmostEqual(rows["01004"]["long_term_vacancy_rate"], 100*207/6005)
@@ -23,6 +24,7 @@ class LovacConnectorTests(unittest.TestCase):
         self.assertAlmostEqual(rows["01004"]["vacancy_rate_change_5y"], 100*374/6005-100*679/5776)
         self.assertIsNone(rows["01006"]["vacancy_rate"])
         self.assertIsNone(rows["01006"]["private_vacant"])
+        self.assertNotIn("NOTACODE", rows)
 
 
 
