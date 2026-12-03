@@ -226,7 +226,8 @@ def normalize_insee_comparator(frame):
     required={"GEO","GEO_OBJECT","TAB_MEASURE_LABEL","OBS_VALUE"}
     if not required.issubset(frame.columns):
         raise RuntimeError("Colonnes INSEE comparateur absentes : "+", ".join(sorted(required-set(frame.columns))))
-    out={}
+    selected={}
+    period_col=next((c for c in frame.columns if _norm(c) in {"timeperiod","annee","millésime","millesime"}),None)
     for _,row in frame.iterrows():
         if str(row.get("GEO_OBJECT","")).strip().upper() not in {"COM","COMMUNE"}:
             continue
@@ -246,11 +247,17 @@ def normalize_insee_comparator(frame):
         elif "tauxdechomage" in label:
             target="unemployment_rate"
         elif "partdesmenagesproprietairesdeleurresidenceprincipale" in label:
-            # Convert the owner-occupied share into the complementary tenant share.
             target="tenant_household_share"
             value=100.0-value
         if target is None:
             continue
+        period=_int(row.get(period_col)) if period_col else None
+        rank=period if period is not None else -1
+        key=(code,target)
+        if key not in selected or rank>=selected[key][0]:
+            selected[key]=(rank,value)
+    out={}
+    for (code,target),(_,value) in selected.items():
         out.setdefault(code,{})[target]=value
     return out
 
