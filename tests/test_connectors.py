@@ -3,7 +3,7 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import pandas as pd
 
-from app.connectors import normalize_lovac, fetch_terralyse, normalize_insee_population, aggregate_dvf, normalize_insee_comparator
+from app.connectors import normalize_lovac, fetch_lovac, fetch_terralyse, normalize_insee_population, aggregate_dvf, normalize_insee_comparator
 
 
 class LovacConnectorTests(unittest.TestCase):
@@ -24,6 +24,25 @@ class LovacConnectorTests(unittest.TestCase):
         self.assertIsNone(rows["01006"]["vacancy_rate"])
         self.assertIsNone(rows["01006"]["private_vacant"])
 
+
+
+    def test_fetch_lovac_checks_advertised_total_across_pages(self):
+        first = SimpleNamespace(json=lambda: {"data":[{"CODGEO_26":"01001"}], "meta":{"total":2}, "links":{"next":"https://example.test/data/?page=2"}})
+        first.raise_for_status = lambda: None
+        second = SimpleNamespace(json=lambda: {"data":[{"CODGEO_26":"01002"}], "meta":{"total":2}, "links":{"next":None}})
+        second.raise_for_status = lambda: None
+        with patch("app.connectors.SESSION.get", side_effect=[first, second]) as get:
+            rows = fetch_lovac()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_args_list[0].kwargs["params"]["page_size"], 50)
+
+    def test_fetch_lovac_rejects_truncated_pagination(self):
+        response = SimpleNamespace(json=lambda: {"data":[{"CODGEO_26":"01001"}], "meta":{"total":3}, "links":{"next":None}})
+        response.raise_for_status = lambda: None
+        with patch("app.connectors.SESSION.get", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "1 lignes reçues sur 3"):
+                fetch_lovac()
 
 class TerralyseConnectorTests(unittest.TestCase):
     def test_verified_2026_columns_and_department_comparison(self):
