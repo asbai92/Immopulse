@@ -19,9 +19,8 @@ WEIGHTS = {
         "demand_supply_pressure": (6, "high", -5, 5),
     }),
     "vacance": (20, {
-        "vacancy_rate": (7, "low", 3, 18),
-        "long_term_vacancy_rate": (7, "low", 1, 12),
-        "vacancy_rate_change_5y": (3, "low", -5, 5),
+        "vacancy_rate": (8, "low", 3, 18),
+        "long_term_vacancy_rate": (9, "low", 1, 12),
         "median_listing_days": (3, "low", 7, 90),
     }),
     "economie": (10, {
