@@ -28,7 +28,7 @@ Les scores sont recalculés à la lecture dans l'API, y compris pour le tri par 
 ## Connecteurs et limites
 - LOVAC : mapping vérifié sur les colonnes communales 2026. Le taux de vacance longue est calculé sur le stock privé 2025 ; les valeurs secretisées `s` restent manquantes.
 - Terralyse : mapping explicite des colonnes du fichier national 2026 (loyers d'appartements 2025, prix médian, rendement brut, précision et fiabilité du loyer). L'écart au prix médian départemental est calculé à partir des communes présentes dans le fichier.
-- DVF : agrégation encore exploratoire ; les mutations multi-lots et cas particuliers exigent une validation métier.
+- DVF : agrégation par mutation (date, disposition, commune et valeur), déduplication des lignes locales à partir des identifiants de volume/plan lorsqu'ils sont présents, somme des surfaces d'appartements et médiane des prix par mutation. Les ventes atypiques et mutations mixtes exigent encore une validation métier.
 - INSEE Melodi : trois appels distincts pour les millésimes 2012, 2017 et 2023 ; extraction de la population totale par commune et calcul des évolutions entre recensements. Les données doivent encore être vérifiées sur l'API réelle avant usage comme indicateur validé.
 
 ## Tests
