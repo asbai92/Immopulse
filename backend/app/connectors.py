@@ -106,9 +106,8 @@ def fetch_terralyse():
         code=str(row[required["code"]]).strip()
         if not code or code.lower() in {"nan","null"}: continue
         price=_num(row[required["price"]]); rent=_num(row[required["rent"]]); gross=_num(row[required["yield"]])
-        precision=str(row[required["rent_precision"]]).strip().lower()
-        reliable=str(row[required["rent_reliable"]]).strip().lower() in {"oui","true","1"}
-        confidence=100.0 if reliable else (60.0 if precision=="commune" else 35.0 if precision=="maille" else None)
+        reliable_value=str(row[required["rent_reliable"]]).strip().lower()
+        confidence=100.0 if reliable_value in {"oui","true","1"} else (0.0 if reliable_value in {"non","false","0"} else None)
         rows[code]={"insee_code":code,"name":str(row[required["name"]]).strip(),
             "department":str(row[required["department_name"]]).strip(),
             "region":str(row[required["region"]]).strip(),"price_m2":price,
