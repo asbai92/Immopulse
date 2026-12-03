@@ -3,6 +3,7 @@ from sqlalchemy import select
 from .db import SessionLocal
 from .models import City, SourceRun
 from .connectors import fetch_lovac, normalize_lovac, fetch_terralyse, fetch_insee_population, fetch_dvf, aggregate_dvf
+from .scoring import compute_score, quality_label
 
 def _start(db,source):
     run=SourceRun(source=source,status="running",rows_received=0,started_at=datetime.now(timezone.utc))
@@ -20,12 +21,22 @@ def _upsert(db,code,values):
         if k!="insee_code" and v is not None and hasattr(city,k): setattr(city,k,v)
     return city
 
+def _refresh_scores(db):
+    for city in db.scalars(select(City)).all():
+        score,status,coverage,_=compute_score(city)
+        city.score=score
+        city.score_status=status
+        city.coverage=coverage
+        city.data_quality=quality_label(coverage)
+
 def _run(source,fn):
     db=SessionLocal(); run=_start(db,source)
     try:
         count,message=fn(db)
+        _refresh_scores(db)
         _finish(db,run,"success",count,message)
     except Exception as e:
+        db.rollback()
         _finish(db,run,"error",0,str(e))
     result={"source":source,"status":run.status,"rows":run.rows_received,"message":run.message}
     db.close(); return result
