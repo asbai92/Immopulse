@@ -53,6 +53,10 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(criterion["maximum"],5)
         self.assertEqual(criterion["score"],80.0)
 
+    def test_non_comparable_lovac_trend_is_not_scored(self):
+        scored_fields = {field for _, (_, criteria) in WEIGHTS.items() for field in criteria}
+        self.assertNotIn("vacancy_rate_change_5y", scored_fields)
+
     def test_same_population_growth_indicator_is_not_scored_twice(self):
         families = {family: set(criteria) for family, (_, criteria) in WEIGHTS.items()}
         self.assertFalse(families["demande"] & families["demographie"])
